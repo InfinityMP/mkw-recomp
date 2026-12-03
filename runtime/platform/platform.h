@@ -44,6 +44,9 @@ uint64_t plat_cpu_core_of(int cpu);
 // (Intel 12th to 14th generation, AMD Zen 5 with Zen 5c), by the highest maximum clock on Linux and the highest
 // efficiency class on Windows. Every processor when they are all alike or it cannot tell; 0 when unknown.
 uint64_t plat_cpu_fast(void);
+// The processors of a third, slowest speed under the fast and the other cores (Intel's low-power E-cores), by the
+// maximum clock; 0 with two speeds or fewer, on Windows, or when unknown.
+uint64_t plat_cpu_slow(void);
 // The processors among those the process may use that share their last-level (L3) cache with processor cpu, cpu
 // itself included: a group of up to 4 cores on Zen to Zen 2 (CCX), a chip of 6 or 8 on a 12- or 16-core Zen 3 or later
 // (CCD), every core on most others. Every processor when it cannot tell.

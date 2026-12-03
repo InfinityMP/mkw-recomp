@@ -141,6 +141,8 @@ uint64_t plat_cpu_fast(void) {
     return fast;
 }
 
+uint64_t plat_cpu_slow(void) { return 0; }   // the placement that uses it (MKW_CHAIN_FAST) is Linux only
+
 uint64_t plat_cpu_l3_of(int cpu) {
     DWORD_PTR proc, sys;
     if (cpu < 0 || cpu > 63 || !GetProcessAffinityMask(GetCurrentProcess(), &proc, &sys)) return 0;

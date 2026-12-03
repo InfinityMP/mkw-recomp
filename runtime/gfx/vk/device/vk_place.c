@@ -6,6 +6,7 @@
 #include "host.h"
 #include "vk.h"
 #include "vk_exec.h"
+#include "vk_rec.h"
 #include "platform/platform.h"
 
 // MKW_REPLAY_CORE (default 1 with 6 physical cores or more and SMT, else 0; "ab" switches it with the A/B blocks): the
@@ -66,6 +67,26 @@ static void helpers_place(uint64_t mask) {
         if (h[i]) plat_thread_affinity(h[i], mask);
 }
 
+// MKW_CHAIN_FAST (default 1 on Linux with a hybrid CPU whose fast cores are too few for MKW_FAST_CORES, 2 or more of
+// them, with 4 or more of the middle speed; 0; "ab"): only the frame's chain on the fast cores, the replay thread and
+// the threads it waits on or hands to ("vk recorder", "guest main", "vk submit", "vk present", "vk completion"), and
+// the rest of the process on the middle-speed cores, off the slowest ones (plat_cpu_slow: low-power E-cores) when 4
+// or more are left without them. Without it, on a Core Ultra X7 358H (Panther Lake: 4 P-cores, 8 E, 4 LP-E; Arc B390,
+// Mesa 26.3.1, game 1.8.0, 2-player VS race at 1080 and 30 fps; #1081, the player's A/B, 03/12/2026) Linux spread
+// the chain evenly: about 25 % of its time on P, 50 % on E, 25 % on LP-E. The same placement by hand (taskset at the
+// race's start) gave 28.3 and 28.1 fps against 24.5-26.6 in 5 runs without it, the game 0.94x against 0.81x of its
+// speed, and ~4.1 cores of CPU against ~5.0; the whole process only off the LP-E cores, 27.2 and 24.9 (noise). That
+// run kept the rest off the LP-E cores too; pinning the chain and keeping the rest off P were not measured apart.
+// Threads a chain thread starts later inherit the fast cores, so the process is placed again every CHAIN_REFRESH
+// presents (a walk of /proc/self/task and a call per thread).
+#define CHAIN_REFRESH 300
+static void chain_place(uint64_t mask) {
+    PlatThread *h[5] = {vk_sync_submit_thread(), vk_present_thread(), vk_rec_thread(), vk_sync_completion_thread(),
+                        kern_guest_main_thread()};
+    for (int i = 0; i < 5; i++)
+        if (h[i]) plat_thread_affinity(h[i], mask);
+}
+
 // MKW_REPLAY_L3 (default 1 on a CPU whose replay core's L3 cache holds 4 cores or more, with 4 or more outside it; 0;
 // "ab"; with MKW_REPLAY_CORE): the recording on the cores that share the replay thread's L3, the rest of the process on
 // the others. One chunk thread alone on each core of that L3 but the replay's, and one more on the replay core's other
@@ -80,7 +101,8 @@ static void helpers_place(uint64_t mask) {
 // side. Two chips of 6 or 8 cores (a 12- or 16-core Zen 3 or later) meet that, unmeasured.
 void vk_replay_place(void) {
     static int mode = -1, fmode = 0, smode = 0, lmode = 0, lsib = 1, applied = 0, placed = 0, c = -1, nchunk = -1;
-    static uint64_t all, own, fast, first, l3;
+    static int cmode = 0, cplaced = 0, tick = 0;
+    static uint64_t all, own, fast, first, l3, crest;
     if (mode < 0) {
         int cores = plat_cpu_cores(&all, &first);
         mode = rt_knob("REPLAY_CORE", cores >= 6 && __builtin_popcountll(all) > cores ? "1" : "0");
@@ -131,12 +153,33 @@ void vk_replay_place(void) {
                 rt_log("vk: the frame's threads on every processor: only %d fast ones besides the replay core, the "
                        "default needs %d (MKW_FAST_CORES=1 forces it)", left, FAST_CORES_MIN);
         }
+        if (!mode && !fmode && fast && fast != all) {
+            uint64_t slow = plat_cpu_slow() & all & ~fast;
+            crest = all & ~fast & ~slow;
+            if (__builtin_popcountll(crest) < 4) crest = all & ~fast;
+#if defined(_WIN32)
+            int def = 0;
+#else
+            int def = __builtin_popcountll(fast) >= 2 && __builtin_popcountll(all & ~fast & ~slow) >= 4;
+#endif
+            cmode = rt_knob("CHAIN_FAST", def ? "1" : "0");
+            if (cmode && !crest) cmode = 0;
+            if (cmode)
+                rt_log("vk: the frame's chain (replay, recorder, guest main, submit, present, completion) on the %d fast "
+                       "processors (%#llx), the rest of the process on %d (%#llx)%s (MKW_CHAIN_FAST)",
+                       __builtin_popcountll(fast), (unsigned long long)fast, __builtin_popcountll(crest),
+                       (unsigned long long)crest, cmode == 2 ? ", in the B blocks" : "");
+        }
     }
     int on = RT_KNOB_ON(mode), fon = fmode ? RT_KNOB_ON(fmode) : 0, son = smode ? RT_KNOB_ON(smode) : 0,
-        lon = on && lmode && RT_KNOB_ON(lmode), state = on | fon << 1 | son << 2 | lon << 3,
-        helpers = !!vk_sync_submit_thread() + !!vk_present_thread(), nt = vk_exec_par_threads();
-    if (state == applied && helpers == placed && nt == nchunk) return;
+        lon = on && lmode && RT_KNOB_ON(lmode), con = cmode ? RT_KNOB_ON(cmode) : 0,
+        state = on | fon << 1 | son << 2 | lon << 3 | con << 4,
+        helpers = !!vk_sync_submit_thread() + !!vk_present_thread(), nt = vk_exec_par_threads(),
+        chained = con ? helpers + !!vk_rec_thread() + !!vk_sync_completion_thread() + !!kern_guest_main_thread() : 0,
+        refresh = con && ++tick % CHAIN_REFRESH == 0;
+    if (state == applied && helpers == placed && nt == nchunk && chained == cplaced && !refresh) return;
     uint64_t base = fon ? fast : all, others = !on ? base : lon ? base & ~l3 : base & ~plat_cpu_core_of(c);
+    if (con) others = crest;   // mode and fmode are off with it: no replay core, no L3 split
     if (state != applied || nt != nchunk) {
         uint64_t masks[17] = {0};
         int active = 0;
@@ -153,9 +196,10 @@ void vk_replay_place(void) {
         vk_exec_par_place(masks, nt, lon ? active : 0);
         nchunk = nt;
     }
-    if (state != applied) {
+    if (state != applied || refresh) {
         plat_process_affinity(others);
-        if (!plat_thread_affinity(NULL, on ? own : base) && on) {
+        if (con) plat_thread_affinity(NULL, fast);
+        else if (!plat_thread_affinity(NULL, on ? own : base) && on) {
             // The others are off the core by now: without the replay thread on it, it would be a core nobody uses.
             rt_log("vk: replay core: the replay thread could not be put on processor %d; every thread stays on the "
                    "frame's processors (MKW_REPLAY_CORE off)", c);
@@ -163,7 +207,8 @@ void vk_replay_place(void) {
             plat_process_affinity(base), plat_thread_affinity(NULL, base);
         }
     }
-    if (mode) helpers_place(on && !son ? own : others);
-    applied = state, placed = helpers;
+    if (con) chain_place(fast);
+    else if (mode) helpers_place(on && !son ? own : others);
+    applied = state, placed = helpers, cplaced = chained;
 }
 
