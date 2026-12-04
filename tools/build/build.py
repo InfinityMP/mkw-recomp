@@ -508,6 +508,10 @@ def main() -> None:
         help="runtime with frame pointers: perf call graphs (-g) of where threads block, e.g. -e cs",
     )
     ap.add_argument("--pgo", help="gen: game code instrumented for a profile; FILE.profdata: compiled with it (-O2)")
+    ap.add_argument(
+        "--werror", action="store_true",
+        help="runtime warnings fail the build (the CI: #1102 found 921 on Windows that nobody had seen)",
+    )  # fmt: skip
     args = ap.parse_args()
     GEN_BASE_FLAGS[0] = GEN_FLAGS[0] = f"-O{args.gen_opt}"
     if args.gen is None and not args.runtime_only:
@@ -572,6 +576,7 @@ def main() -> None:
         dist.mkdir(parents=True, exist_ok=True)
         (dist / "mkwgame.id").write_text(game_id())
     fp = ["-fno-omit-frame-pointer", "-mno-omit-leaf-frame-pointer"] if args.frame_pointers else []
+    fp += ["-Werror"] if args.werror else []
     ninja = (
         # the lifted code and its library take the sysroot only for another CPU: an x86-64 release's stay as they were
         ninja_file(
