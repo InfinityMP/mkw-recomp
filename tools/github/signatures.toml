@@ -277,3 +277,9 @@ wiki = "amd-on-windows-stuck-at-the-warm-up-or-the-game-crawls-after-no-library-
 all = ["pairs prewarm: no library finished in 20000 ms; the game starts"]
 fixed = "v0.1.22"
 what = "AMD's Windows driver never finishes some shader libraries of the prewarm, and the threads left in it starve the game (`speed 0.02x`)"
+
+[[signature]]
+issue = 950
+wiki = "amd-on-windows-crash-in-amdvlk64dll-when-the-menu-opens-reading-address-0xffffffffffffffff"
+all = ["amdvlk64.dll+0x245360", "0xffffffffffffffff"]
+what = "the AMD driver crashes in vkMapMemory when the in-game menu opens: ImGui's vertex buffer kept freed memory after a failed allocation"
