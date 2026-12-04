@@ -33,7 +33,7 @@
       "file": [{ "path": "{data}/mkw.ini" }]
     }
   ],
-  "saves": ["{data}/profile/save", "{data}/profile/players"],
+  "saves": ["{data}/profile"],
   "folders": {
     "game": [{ "path": "{data}/romfs" }],
     "logs": [{ "path": "{data}/logs" }]

@@ -90,7 +90,8 @@ With [RecompLauncher](https://github.com/elripalda/RecompLauncher), use **Easy S
 your Recomp Library and uses the copy there to rebuild after updates. Allow about 30 GB free in that library.
 RecompLauncher handles updates for this installation. The game, its settings and saves stay in that one folder whether
 you use Easy Setup or set it up from the start screen, on Windows and on Linux (where the launcher unpacks the AppImage
-into the library).
+into the library). Saves from 0.1.18 or older, in the `profile` folder beside `recompdata`, are copied there at the
+first start that finds none.
 
 <a href="https://recomplauncher.com/game/mkw-recomp"><img src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" alt="Get it on RecompLauncher" height="56"></a>
 
