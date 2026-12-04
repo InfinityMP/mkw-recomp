@@ -93,6 +93,9 @@ typedef struct VkCtx {
     int has_occupancy;
     int has_present_wait;                   // VK_KHR_present_wait (gfx_present.c: the display's vblank phase)                      // VK_NV_compute_occupancy_priority (frame generation's compute)
     int has_present_id;                     // VK_KHR_present_id with presentId: Reflex's markers name the presents
+    int has_memory_priority;                // VK_EXT_memory_priority on: blocks get a priority (vk_mem_prio.c)
+    int has_pageable;                       // VK_EXT_pageable_device_local_memory on: it can change later
+    PFN_vkSetDeviceMemoryPriorityEXT set_memory_priority;   // NULL without pageable memory
     uint32_t low_latency2_spec;             // VK_NV_low_latency2's revision when enabled (Reflex, vk_reflex_frame.c), else 0
     int low_latency2_have;                  // the device has VK_NV_low_latency2 (enabled only with MKW_REFLEX at start)
     int device_index;                       // index in vkEnumeratePhysicalDevices
@@ -385,6 +388,31 @@ void vk_tex_failed_counts(int64_t *all, int64_t *gpu_targets);
 void vk_tex_dup_log(void);   // vk_tex_dup.c (MKW_TEX_DUP): textures with the same texels as an earlier one
 void vk_tex_pool_start(void);   // MKW_VK_TEX_POOL_MIN: texture memory made at start (vk_tex_image.c)
 void vk_tex_pool_stop(void);    // after image destruction, before destroying the VMA allocator
+
+// Memory priorities (vk_mem_prio.c). MKW_VK_MEM_PRIORITY: 0 off, 1 on, ab (side B on; needs pageable memory).
+enum { VK_MEM_PRIO_OFF = 0, VK_MEM_PRIO_ON = 1, VK_MEM_PRIO_AB = 2 };
+// Where vma_image put an image: VMA's shared blocks, the texture pool's, the render target reserve's (or its own).
+enum { TEX_PLACE_DEFAULT = 0, TEX_PLACE_POOL = 1, TEX_PLACE_RT = 2 };
+// The switch's mode for a value (NULL or "": the default) and the device's extensions; a bad value warns.
+int vk_mem_prio_parse(const char *v, int has_priority, int has_pageable);
+int vk_mem_prio_mode(void);   // this session's mode, from MKW_VK_MEM_PRIORITY and the device (OFF before it)
+// The blocks of the textures' own memory outside VMA's shared blocks: the reserve's or a target's own (TEX_PLACE_RT),
+// the texture pool's (TEX_PLACE_POOL). hot: one of its textures, not released, was looked up in the last cold_submits
+// submissions. fn runs with tex_lock held, so every mem stays allocated while it runs (vk_texture.c).
+typedef struct { VkDeviceMemory mem; uint64_t bytes; uint8_t place; uint8_t hot; } VkMemBlock;
+typedef void (*VkMemBlockFn)(VkMemBlock *b, uint32_t n, void *arg);
+void vk_texture_mem_blocks(VkMemBlockFn fn, void *arg, uint32_t cold_submits);
+// The thread that sets each block's priority as its textures are used (pageable memory, not with MKW_VK_MEM_PRIORITY=0):
+// start every 5 s or every ms, stop joins it; counts: its rounds and the priorities it set since start.
+void vk_mem_prio_start(void);
+void vk_mem_prio_start_ms(uint32_t ms);
+void vk_mem_prio_stop(void);
+void vk_mem_prio_counts(uint64_t *rounds, uint64_t *calls);
+float vk_mem_prio_block(int place, int hot, int on);   // a block's priority: what it holds, used lately, the switch on
+// The render target reserve's most blocks for VMA (0: no cap): MKW_VK_RT_RESERVE set by the user or not.
+size_t vk_rt_reserve_max_blocks(int discrete, int set_by_user, int blocks);
+// ... and its blocks taken first (a discrete GPU at start): early_blocks from the resolution (vk_default_rt_early_mib).
+size_t vk_rt_reserve_min_blocks(int discrete, int set_by_user, int blocks, int early_blocks);
 void vk_headroom_stop(void);   // before vmaDestroyAllocator
 void vk_headroom_drop(void);   // the spare blocks held ahead go (MKW_TEX_RACE_PURGE)
 int vk_mem_resolve(uint64_t addr, uint64_t size, VkMemSpan *out);   // 1 when all of [addr, addr+size) is backed
