@@ -1281,11 +1281,12 @@ static void output_size(const RtGame *g) {
             // while a smaller one cuts what the game draws past it: the last pass at the 3D scene's lines (For3D =
             // lines / 0.65 docked, #512) and the photo mode's 1.5 x Screen supersample (#515 #545 #687, 2880x1620 at
             // 1080) were clipped to the corner, a x1.5 zoom (p515a/p515b, 26/11/2026: the same photo with the output
-            // at 3840x2160 came out right). So the textures hold 1/0.65 of the lines, 8K at most.
+            // at 3840x2160 came out right). So the textures hold 1/0.65 of the lines, up to 4432 lines for a 2880-line docked scene.
             // (0.1.19's leak at this size, #961 #967 #467, was a recording copy never released, 57151073; capped to the
             // game's 3840x2160 meanwhile, which brought the photo mode's crop back at 2160 lines)
             for (int k = 0; k < 2; k++) wh[k] = ((uint32_t)ceil(wh[k] / OUTPUT_SCENE_SCALE) + 1) & ~1u;
-            if (wh[1] > 4320) wh[0] = wh[0] * 4320u / wh[1] & ~1u, wh[1] = 4320;
+            const uint32_t max_height = 4432;  // ceil(2880 / 0.65), rounded up to even
+            if (wh[1] > max_height) wh[0] = wh[0] * max_height / wh[1] & ~1u, wh[1] = max_height;
         }
         output_wh[0] = wh[0], output_wh[1] = wh[1];
         memcpy((void *)(uintptr_t)(g->patch_page + OUTPUT_SIZE), wh, sizeof wh);
