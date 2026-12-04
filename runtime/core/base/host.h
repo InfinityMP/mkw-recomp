@@ -416,6 +416,7 @@ void frame_rate_init(uint64_t patch_page);                 // and point the fram
 void race_scene_host(uint64_t patch_page);                 // race_scene.c: register its host function (patches.c)
 void race_scene_init(uint64_t patch_page);                 // point the race nodes' start slots at it (after seqwatch)
 int race_scene_on(void);                                   // the game is in a race (game.c: 20 and 15 fps only there)
+int race_scene_course(void);       // a race, or the standings over its course after the finish (patches.c map icons)
 int race_scene_time_trial(void);                           // in time trial (game.c: MKW_LOGIC_HZ back to 60 there)
 // ---- boot (boot.c, main.c)
 typedef struct { const char *exefs, *romfs, *profile; int boot; double seconds; const char *shot, *gpu, *profile_base; } RtConfig;
