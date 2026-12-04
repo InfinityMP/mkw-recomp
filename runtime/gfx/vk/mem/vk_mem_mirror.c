@@ -284,6 +284,11 @@ static void mirror_create(PoolRec *r) {
     plat_inc64(&m_live_n);
     plat_add64(&m_live_bytes, (int64_t)n);
     plat_inc64(&m_made_n[where]), plat_add64(&m_made_bytes[where], (int64_t)n);
+    if (where == MF_TEXPOOL) {   // the priority thread sees textures only: the block holds a hot buffer now
+        VmaAllocationInfo vi;
+        vmaGetAllocationInfo(c->vma, r->malloc_, &vi);
+        if ((r->mheld = vi.deviceMemory)) vk_mem_prio_hold(r->mheld, 1);
+    }
 }
 
 void mirror_forget(PoolRec *r) {

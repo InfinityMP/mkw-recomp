@@ -410,6 +410,9 @@ void vk_mem_prio_start_ms(uint32_t ms);
 void vk_mem_prio_stop(void);
 void vk_mem_prio_counts(uint64_t *rounds, uint64_t *calls);
 float vk_mem_prio_block(int place, int hot, int on);   // a block's priority: what it holds, used lately, the switch on
+// A mirror's buffer in a texture pool block (vk_mem_mirror.c, MKW_MIRROR_FREE): held, the block counts as used; the
+// hold goes before the buffer is freed (vk_mem_back.c destroy_rec).
+void vk_mem_prio_hold(VkDeviceMemory mem, int add);
 // The render target reserve's most blocks for VMA (0: no cap): MKW_VK_RT_RESERVE set by the user or not.
 size_t vk_rt_reserve_max_blocks(int discrete, int set_by_user, int blocks);
 // ... and its blocks taken first (a discrete GPU at start): early_blocks from the resolution (vk_default_rt_early_mib).

@@ -4,7 +4,7 @@
 // change while the game runs. A priority holds for a whole VkDeviceMemory, so it only means something for a block
 // whose contents are of one kind:
 // - the render target reserve's blocks, and a target too large for them in memory of its own: 0.9;
-// - the texture pool's blocks: 0.5 while one of its textures was used lately, 0.2 when none was;
+// - the texture pool's blocks: 0.5 while one of its textures was used lately or it holds a mirror, 0.2 when neither;
 // - VMA's shared blocks (mirrors, sparse tile slots, textures outside the pool, buffers, mixed together) stay at the
 //   Vulkan default 0.5: lowering one for its cold textures would push the hot mirrors and tiles beside them out too
 //   (vc-1080-3, 02/12/2026: the 4 terrain arrays held 1 678 MiB of tile slots in those blocks).
@@ -98,13 +98,47 @@ static uint32_t slot_of(const Applied *t, uint32_t n, VkDeviceMemory mem) {
     return h;
 }
 
-// Under tex_lock (vk_texture_mem_blocks): every b[i].mem is allocated while this runs.
+// Texture pool blocks that hold a mirror (vk_mem_mirror.c, MKW_MIRROR_FREE), with how many: the walk sees only
+// textures, so a block of cold textures and hot mirrors went to 0.2, and one of mirrors alone was not walked and kept
+// what it had. A held block is used; a hold goes before its buffer is freed, so a held block is allocated. hold_lock is
+// taken last (in apply, under tex_lock) and nothing is taken under it.
+typedef struct { VkDeviceMemory mem; uint32_t n; } Held;
+static PlatMutex hold_lock = PLAT_MUTEX_INIT;
+static Held *held;              // hold_lock; distinct blocks, a handful (the pool's)
+static uint32_t n_held, cap_held;
+
+void vk_mem_prio_hold(VkDeviceMemory mem, int add) {
+    plat_mutex_lock(&hold_lock);
+    uint32_t i = 0;
+    while (i < n_held && held[i].mem != mem) i++;
+    if (add) {
+        if (i == n_held) {
+            if (n_held == cap_held) {
+                cap_held = cap_held ? cap_held * 2 : 16;
+                if (!(held = realloc(held, sizeof *held * cap_held))) rt_fatal("vk: out of memory for the held blocks");
+            }
+            held[n_held++] = (Held){mem, 0};
+        }
+        held[i].n++;
+    } else if (i < n_held && !--held[i].n) held[i] = held[--n_held];
+    plat_mutex_unlock(&hold_lock);
+}
+
+static int is_held(VkDeviceMemory mem) {   // hold_lock held
+    for (uint32_t i = 0; i < n_held; i++)
+        if (held[i].mem == mem) return 1;
+    return 0;
+}
+
+// Under tex_lock (vk_texture_mem_blocks): every b[i].mem is allocated while this runs, and every held block too.
 static void apply(VkMemBlock *b, uint32_t n, void *arg) {
     Round *r = arg;
     VkCtx *c = vk_ctx();
-    if (2 * n > P.n_tab) {   // both tables at most half full; the old one's entries are found again by the lookup
+    plat_mutex_lock(&hold_lock);
+    uint32_t most = n + n_held;   // blocks this round: the walked ones and the held ones, walked or not
+    if (2 * most > P.n_tab) {   // both tables at most half full; the old one's entries are found again by the lookup
         uint32_t n2 = P.n_tab ? P.n_tab : 256;
-        while (2 * n > n2) n2 *= 2;
+        while (2 * most > n2) n2 *= 2;
         Applied *t1 = calloc(n2, sizeof *t1), *t2 = calloc(n2, sizeof *t2);
         if (!t1 || !t2) rt_fatal("vk: out of memory for the memory priority table");
         for (uint32_t j = 0; j < P.n_tab; j++)
@@ -112,19 +146,32 @@ static void apply(VkMemBlock *b, uint32_t n, void *arg) {
         free(P.tab), free(P.tab2);
         P.tab = t1, P.tab2 = t2, P.n_tab = n2;
     }
-    if (!P.n_tab) return;
+    if (!P.n_tab) {
+        plat_mutex_unlock(&hold_lock);
+        return;
+    }
     memset(P.tab2, 0, sizeof *P.tab2 * P.n_tab);
-    for (uint32_t i = 0; i < n; i++) {
-        int cls = b[i].place == TEX_PLACE_RT ? 0 : b[i].hot ? 1 : 2;
-        r->n[cls]++, r->bytes[cls] += b[i].bytes;
-        float want = vk_mem_prio_block(b[i].place, b[i].hot, r->on);
-        const Applied *had = &P.tab[slot_of(P.tab, P.n_tab, b[i].mem)];
+    for (uint32_t i = 0; i < n + n_held; i++) {
+        // the walked blocks, then the held ones it did not walk (a texture pool block of mirrors alone)
+        VkMemBlock hb = {.place = TEX_PLACE_POOL, .hot = 1};
+        const VkMemBlock *e = &b[i];
+        if (i >= n) {
+            hb.mem = held[i - n].mem;
+            if (P.tab2[slot_of(P.tab2, P.n_tab, hb.mem)].mem) continue;   // walked already
+            e = &hb;
+        }
+        int hot = e->hot || (e->place == TEX_PLACE_POOL && is_held(e->mem));
+        int cls = e->place == TEX_PLACE_RT ? 0 : hot ? 1 : 2;
+        r->n[cls]++, r->bytes[cls] += e->bytes;
+        float want = vk_mem_prio_block(e->place, hot, r->on);
+        const Applied *had = &P.tab[slot_of(P.tab, P.n_tab, e->mem)];
         if (!had->mem || had->prio != want) {
-            if (!r->dry) c->set_memory_priority(c->device, b[i].mem, want);
+            if (!r->dry) c->set_memory_priority(c->device, e->mem, want);
             r->calls++;
         }
-        P.tab2[slot_of(P.tab2, P.n_tab, b[i].mem)] = (Applied){b[i].mem, want};
+        P.tab2[slot_of(P.tab2, P.n_tab, e->mem)] = (Applied){e->mem, want};
     }
+    plat_mutex_unlock(&hold_lock);
     Applied *t = P.tab;   // this round's table is the next round's past; blocks not walked are gone from it
     P.tab = P.tab2, P.tab2 = t;
 }
