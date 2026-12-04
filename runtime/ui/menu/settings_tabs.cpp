@@ -494,6 +494,9 @@ static void tab_graphics(float scale) {
     }
     opt_toggle("MKW_VRR", UI_MENU_VRR, UI_MENU_VRR_DESC);   // gfx/vk/device/vk_framegen.c fits, live
     opt_toggle("MKW_LOW_LATENCY", UI_MENU_LOW_LATENCY, UI_MENU_LOW_LATENCY_DESC);   // core/boot/frame_jit.c, live
+#ifndef _WIN32
+    opt_toggle("MKW_POWER_PROFILE", UI_MENU_POWER_PROFILE, UI_MENU_POWER_PROFILE_DESC);   // core/boot/power_hold.c, live
+#endif
     static const UiTextId perf[] = {UI_MENU_PERF_OFF, UI_MENU_PERF_FPS, UI_MENU_PERF_FULL};
     opt_choice("MKW_PERF_OVERLAY", UI_MENU_PERF_OVERLAY, perf, 3, UI_MENU_PERF_OVERLAY_DESC);
     opt_end();

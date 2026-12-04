@@ -383,6 +383,7 @@ void rt_boot(void) {
     lock_profile();
     check_npdm();
     presence_start();   // core/presence: Discord Rich Presence, on a thread of its own
+    power_hold_start();   // power_hold.c: the "performance" power profile on Linux, on a thread of its own
     if (!rt_config()->shot) vk_pipeline_async_enable();   // a --shot image must not depend on build timing
     // Shaders and pipelines recorded in earlier runs are made ready while the modules load; the guest waits for them.
     PlatThread *warm = plat_thread_new(prewarm_main, NULL, "prewarm");

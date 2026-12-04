@@ -53,6 +53,8 @@ static const CfgRow rows[] = {
     S("FPS", "display", "auto", "auto|game|60|30|20|15", LIVE),
     S("LOGIC_HZ", "display", "60", "60|120|144|240", RESTART),
     S("LOW_LATENCY", "display", "1", "0|1", LIVE),
+    // Linux: the "performance" power profile held while the game runs (core/boot/power_hold.c, #1081)
+    S("POWER_PROFILE", "display", "1", "0|1", LIVE),
     S("FRAMEGEN", "display", "off", "off|auto|2|3|4|120", LIVE),
     // the screen has variable refresh (FreeSync, G-Sync), told by the player: Vulkan does not say whether it is on.
     // Off, frame generation's Automatic uses only the factors that split the refreshes evenly (vk_framegen.c fits)
