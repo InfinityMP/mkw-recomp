@@ -90,6 +90,14 @@ static volatile int32_t npending;             // base copies of cur and ended, r
 static uint32_t sub_id = 1;
 static MJob *jobs;
 static int njobs, cjobs, *order, corder;
+// MKW_MMERGE_SORTED (default 1; "ab"; fixed for each submission at its first note): the submission's jobs also in an
+// array sorted by pool and start (disjoint within a pool), so a note finds the jobs it overlaps by bisection. Before,
+// each note walked every earlier job of its pool (PoolRec.mm_head's chain): ~14 ms of CPU a frame on the replay and
+// chunk threads with MKW_EARLY_READ=3 (wcpu-mea, GTX 1050 Ti and i5-8400: mmerge_note 6.3 % of the process's CPU),
+// and past 64 pieces a note left a piece whole over a job.
+static int sorted_mode = -1, sorted_now, *srt, nsrt, csrt;
+static uint64_t *gap_lo, *gap_hi;
+static int cgap;
 static int mm_based;   // mm_lock: jobs of cur whose bases the last prologue recorded (MKW_EARLY_PART)
 static MChunk spare[3][SPARE];                // by kind: base, table, device table
 static int nspare[3];
@@ -311,7 +319,7 @@ void mmerge_shutdown(VkCtx *c) {
         nspare[k] = 0;
     }
     for (int i = 0; i < ndspare; i++) vkDestroyDescriptorPool(c->device, dspare[i], NULL);
-    ndspare = njobs = 0;
+    ndspare = njobs = nsrt = 0;
     npending = 0;
     if (ready) {
         vkDestroyPipeline(c->device, pipe_merge, NULL);
@@ -341,6 +349,18 @@ static void job_add(PoolRec *r, uint64_t lo, uint64_t hi) {
     int j = njobs++;
     jobs[j] = (MJob){r, lo, hi, boff, ci, r->mm_head, 0};
     r->mm_head = r->mm_hit = j;
+    if (sorted_now) {   // its place by (pool, start): after every job of a lower pool, or of r starting before it
+        int a = 0, b = nsrt;
+        while (a < b) {
+            int m = (a + b) / 2;
+            const MJob *x = &jobs[srt[m]];
+            if (x->r < r || (x->r == r && x->lo < lo)) a = m + 1;
+            else b = m;
+        }
+        if (nsrt == csrt) vk_mem_grow((void **)&srt, &csrt, sizeof *srt);
+        memmove(srt + a + 1, srt + a, sizeof *srt * (size_t)(nsrt - a));
+        srt[a] = j, nsrt++;
+    }
     if (ci < 0) return;
     if (cur->nbp == cur->cbp) vk_mem_grow((void **)&cur->bp, &cur->cbp, sizeof *cur->bp);
     while (cur->cbw < cur->cbp) vk_mem_grow((void **)&cur->bwords, &cur->cbw, sizeof *cur->bwords);
@@ -348,6 +368,50 @@ static void job_add(PoolRec *r, uint64_t lo, uint64_t hi) {
     cur->bwords[cur->nbp++] = (uint32_t)((hi4 - alo) / 4);
     __atomic_add_fetch(&npending, 1, __ATOMIC_RELEASE);
     s_base_bytes += hi - lo;
+}
+
+// mm_lock held, MKW_MMERGE_SORTED: mmerge_note's pieces from the sorted jobs. The first job of r ending past lo, by
+// bisection (r's jobs are disjoint, so their ends rise with their starts), then each job of r starting before hi: the
+// gaps between them become jobs, at most one more than the jobs crossed.
+static void gap_push(int *ng, uint64_t lo, uint64_t hi) {
+    if (*ng == cgap) {
+        vk_mem_grow((void **)&gap_lo, &cgap, sizeof *gap_lo);
+        if (!(gap_hi = realloc(gap_hi, sizeof *gap_hi * (size_t)cgap))) rt_fatal("vk: out of memory (mirror merge)");
+    }
+    gap_lo[*ng] = lo, gap_hi[(*ng)++] = hi;
+}
+
+static void note_sorted(PoolRec *r, uint64_t lo, uint64_t hi, int mine) {
+    if (mine && jobs[r->mm_hit].lo <= lo && jobs[r->mm_hit].hi >= hi) {   // most notes repeat a range
+        static int late;   // MKW_EARLY_PART: covered by a job its part already merged (not expected)
+        if (jobs[r->mm_hit].early && late++ < 40)
+            rt_log("mem: mirror merge: a write into %#llx-%#llx inside a job merged at its part, fence %llu op %llu",
+                   (unsigned long long)(r->import_lo + lo), (unsigned long long)(r->import_lo + hi),
+                   (unsigned long long)vk_exec_recording_fence(), (unsigned long long)vk_exec_op_pos());
+        return;
+    }
+    int a = 0, b = mine ? nsrt : 0, ng = 0;
+    while (a < b) {
+        int m = (a + b) / 2;
+        const MJob *x = &jobs[srt[m]];
+        if (x->r < r || (x->r == r && x->hi <= lo)) a = m + 1;
+        else b = m;
+    }
+    uint64_t at = lo;
+    for (int k = a; mine && k < nsrt && jobs[srt[k]].r == r && jobs[srt[k]].lo < hi; k++) {
+        const MJob *x = &jobs[srt[k]];
+        static int late;   // MKW_EARLY_PART: a write after its part into bytes already merged there (not expected)
+        if (x->early && late++ < 40)
+            rt_log("mem: mirror merge: a write into %#llx-%#llx after its part's write-back (job %#llx-%#llx), fence "
+                   "%llu op %llu", (unsigned long long)(r->import_lo + lo), (unsigned long long)(r->import_lo + hi),
+                   (unsigned long long)(r->import_lo + x->lo), (unsigned long long)(r->import_lo + x->hi),
+                   (unsigned long long)vk_exec_recording_fence(), (unsigned long long)vk_exec_op_pos());
+        if (x->lo <= lo && x->hi >= hi) r->mm_hit = srt[k];
+        if (x->lo > at) gap_push(&ng, at, x->lo);
+        if (x->hi > at) at = x->hi;
+    }
+    if (at < hi) gap_push(&ng, at, hi);
+    for (int i = 0; i < ng; i++) job_add(r, gap_lo[i], gap_hi[i]);
 }
 
 // use_lock held (vk_mem_gpu_wrote): the submission's GPU work writes [off, off+size) of r's mirror. The parts of it no
@@ -360,8 +424,15 @@ void mmerge_note(PoolRec *r, uint64_t off, uint64_t size) {
     if (!cur) {
         if (!(cur = calloc(1, sizeof *cur))) rt_fatal("vk: out of memory (mirror merge)");
         cur->id = sub_id = sub_id + 1 ? sub_id + 1 : 1;
+        if (sorted_mode < 0) sorted_mode = rt_knob("MMERGE_SORTED", "1");
+        sorted_now = RT_KNOB_ON(sorted_mode), nsrt = 0;
     }
     int mine = r->mm_sub == cur->id;
+    if (sorted_now) {
+        note_sorted(r, lo, hi, mine);
+        plat_mutex_unlock(&mm_lock);
+        return;
+    }
     // Most notes repeat a range of the submission (a binding used by draw after draw): the job that covered the last.
     if (mine && jobs[r->mm_hit].lo <= lo && jobs[r->mm_hit].hi >= hi) {
         static int late;   // MKW_EARLY_PART: covered by a job its part already merged (not expected)
@@ -626,7 +697,7 @@ int mmerge_end(VkCommandBuffer cb, uint64_t fence, uint64_t *bytes) {
                 VK_ACCESS_2_HOST_READ_BIT | VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
         rec++;
     }
-    njobs = mm_based = 0;
+    njobs = mm_based = nsrt = 0;
     if (s) {
         s->fence = fence;
         if (s->nbp) ended = s;   // the last part's prologue takes its last bases, then gives it back
