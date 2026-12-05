@@ -78,8 +78,8 @@ uint64_t vk_default_rt_reserve_mib(uint64_t heap_mib) {
 // the 660M's 1536 cap would take 128 MiB, which pushed textures into heap0 there (r1536, 29/11/2026).
 uint64_t vk_default_rt_block_mib(int discrete) { return discrete ? 64 : 32; }
 
-// A discrete GPU's reserve is taken at start, before the texture pool's blocks, already the size of the targets a race
-// at that resolution holds; past it, it grows as targets ask. Taken later it found a small card full: the texture
+// The room a discrete GPU's texture pool leaves free at start for the reserve, the size of the targets a race at that
+// resolution holds; the reserve's blocks grow into it as targets ask, and past it. Taken later it found a small card full: the texture
 // pool's blocks are made at start, so the race's targets went to system memory (a 3.5 GB card at 1080 lines,
 // MKW_VRAM_SIM=3584, 02/12/2026: 0.65x game speed, 53.5 ms median; 448 MiB asked at the first target found no room,
 // h-sim-allrt-a 03/12/2026). The reserve's peak in a race on an RTX 3080 Ti, 16:9, in 64 MiB blocks with the shadow
