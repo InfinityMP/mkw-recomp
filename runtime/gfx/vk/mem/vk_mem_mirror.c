@@ -706,6 +706,20 @@ int vk_mem_mirror_end(VkCommandBuffer cb, uint64_t fence) {
     return rec;
 }
 
+// A shadowed pool writes back through its shadow at the fence (vk_mem_wback.c), and with the merge off a mirror is
+// copied whole at the submission's end: neither has a part's write-back, so no page is final early. In import mode the
+// GPU writes guest memory itself.
+int vk_mem_mirror_early(VkCommandBuffer cb, uint64_t *pages, int n, uint64_t fence, uint64_t ops) {
+    if (shadow_live) return 0;
+    if (!vk_mirror_on) {
+        int keep = 0;
+        for (int i = 0; i < n; i++)
+            if (vk_exec_early_final(fence, pages[i], pages[i] + 0x1000, ops)) pages[keep++] = pages[i];
+        return keep;
+    }
+    return mm_active ? mmerge_early(cb, pages, n, fence, ops) : 0;
+}
+
 // One summary line: with MKW_TRACE=perf every 60 frames, else at frames 600 and 1800.
 void mirror_log(uint64_t frame) {
     static uint64_t last;

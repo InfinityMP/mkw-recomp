@@ -70,3 +70,110 @@ int mem_early_sub_bits(uint64_t p, uint64_t w, uint64_t *bits) {
     plat_mutex_unlock(&sm_lock);
     return known;
 }
+
+// ---------------------------------------------------------------- MKW_EARLY_PART
+// MKW_EARLY_PART (default 0; with MKW_EARLY_READ=3 and MKW_EARLY_SUBMASK, a measurement): an early read of a page waits
+// for the part of the writer's submission that holds the page's last write, not for the whole submission. With the
+// frame wait a frame late (MKW_FENCE_LATE) the shadow cascades' page (read by exe+0x52957 every frame) waited for the
+// whole of the newest frame, ~37 ms a read wait (w60fw), while its writers are dispatches near the start of a
+// submission of thousands of ops (w60wp, w60ep4: ops ~1100-1300). Here: the pages such reads waited for (candidates);
+// for each part the replay sends (vk_sync_split_with), those its walk of the submission (gfx/vk/exec/vk_exec_early.c)
+// shows final there get their mirror's write-back at the part's end (vk_mem_mmerge.c mmerge_early), and the part's
+// value is published for them; the read waits for that value, else for the submission as before.
+
+#define PCAND 32
+static struct { uint64_t page, fence, value, used; } cand[PCAND];   // pc_lock
+static uint64_t cand_clock;
+static PlatMutex pc_lock = PLAT_MUTEX_INIT;
+static PlatCond pc_cv = PLAT_COND_INIT;
+static int (*part_wait_fn)(uint64_t value, uint64_t timeout_ns), (*gpu_wait_fn)(uint64_t fence, uint64_t timeout_ns);
+static int64_t pw_n, pw_ns, pw_back;
+static int cand_find(uint64_t page);   // pc_lock: part waits, their time, and reads that waited for the whole submission
+
+void mem_early_set_part(int (*part_wait)(uint64_t value, uint64_t timeout_ns), int (*gpu_wait)(uint64_t, uint64_t)) {
+    part_wait_fn = part_wait, gpu_wait_fn = gpu_wait;
+}
+
+// MKW_EARLY_READ_DRY=diff: the GPU at fence itself, not its completion (the page then is the submission's own: by the
+// time the completion thread counts fence done, the next submission's part may have merged its own bytes there)
+// Returns the fence page's part is published for then (newer than fence: the next submission's may be in the page).
+uint64_t mem_early_part_gpu(uint64_t page, uint64_t fence) {
+    if (gpu_wait_fn) gpu_wait_fn(fence, 500000000ull);
+    plat_mutex_lock(&pc_lock);
+    int i = cand_find(page);
+    uint64_t f = i >= 0 ? cand[i].fence : 0;
+    plat_mutex_unlock(&pc_lock);
+    return f;
+}
+
+int mem_early_part_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        int v = mem_early_sub_mode() > 0 ? rt_knob("EARLY_PART", "0") : 0;
+        if (v) rt_log("mem: an early read waits for the part of the submission with the page's last write%s (MKW_EARLY_PART)",
+                      v == 2 ? " in the B blocks" : "");
+        __atomic_store_n(&on, v, __ATOMIC_RELEASE);
+    }
+    return on;
+}
+
+static int cand_find(uint64_t page) {   // pc_lock
+    for (int i = 0; i < PCAND; i++)
+        if (cand[i].page == page) return i;
+    return -1;
+}
+
+// The replay, sending a part: the candidate pages, at most max.
+int mem_early_part_pages(uint64_t *pages, int max, uint64_t fence) {
+    int n = 0;
+    plat_mutex_lock(&pc_lock);
+    for (int i = 0; i < PCAND && n < max; i++)
+        if (cand[i].page && cand[i].fence != fence) pages[n++] = cand[i].page;
+    plat_mutex_unlock(&pc_lock);
+    return n;
+}
+
+// The replay: fence's last write of page is in the part that signals value, its write-back at that part's end.
+void mem_early_part_pub(uint64_t page, uint64_t fence, uint64_t value) {
+    plat_mutex_lock(&pc_lock);
+    int i = cand_find(page);
+    if (i >= 0) cand[i].fence = fence, cand[i].value = value;
+    plat_cond_broadcast(&pc_cv);
+    plat_mutex_unlock(&pc_lock);
+}
+
+// The read's wait (mem_early_wait): for page's part of fence once published, until fence is done otherwise. 1 when it
+// waited for a part; 0 when the caller waits for fence (not published before fence's end, or off).
+int mem_early_part_wait(uint64_t page, uint64_t fence, uint64_t (*done)(void),
+                        int (*fwait)(uint64_t value, uint64_t timeout_ns)) {
+    int on = mem_early_part_on();   // "ab": the A blocks wait for the whole submission
+    if (on <= 0 || !RT_KNOB_ON(on) || !part_wait_fn || !done || !fwait) return 0;
+    uint64_t t0 = plat_now_ns(), v = 0;
+    plat_mutex_lock(&pc_lock);
+    int i = cand_find(page);
+    if (i < 0) {   // a new candidate: the least recently read one gives its place
+        i = 0;
+        for (int k = 1; k < PCAND; k++)
+            if (cand[k].used < cand[i].used) i = k;
+        cand[i].page = page, cand[i].fence = cand[i].value = 0;
+    }
+    cand[i].used = ++cand_clock;
+    while (!(cand[i].page == page && cand[i].fence == fence && (v = cand[i].value)) && done() < fence &&
+           plat_now_ns() - t0 < 500000000ull)
+        plat_cond_wait_ns(&pc_cv, &pc_lock, 200000);   // a publication wakes it; the fence's end is polled
+    plat_mutex_unlock(&pc_lock);
+    if (v) {
+        if (fence > 1) fwait(fence - 1, 500000000ull);   // the submissions before: their write-backs and callbacks
+        part_wait_fn(v, 500000000ull);
+    }
+    plat_mutex_lock(&pc_lock);
+    if (v) pw_n++, pw_ns += (int64_t)(plat_now_ns() - t0);
+    else pw_back++;
+    if (pw_n + pw_back >= 600) {
+        rt_log("mem: early reads that waited for their part %lld, %.2f ms a wait; for the whole submission %lld "
+               "(MKW_EARLY_PART)", (long long)pw_n, pw_n ? pw_ns / 1e6 / (double)pw_n : 0.0, (long long)pw_back);
+        pw_n = pw_ns = pw_back = 0;
+    }
+    plat_mutex_unlock(&pc_lock);
+    return v != 0;
+}

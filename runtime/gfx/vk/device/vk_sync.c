@@ -507,6 +507,62 @@ static void ss_log(void) {
 
 VkCommandBuffer vk_sync_split(void) { return vk_sync_split_with(NULL, 0); }
 
+// MKW_EARLY_PART (core/memory/memory_early_sub.c): the ops of its submission the next part's commands hold, set by its
+// caller (vk_exec.c maybe_split, vk_exec_par.c send_ready); the pages early reads wait for that are final there get
+// their write-back in a command buffer of the part (early_part) and the part's value once it is submitted.
+static uint64_t split_cover;   // sub_lock
+void vk_sync_split_cover(uint64_t ops) { split_cover = ops; }
+
+static int part_wait_ns(uint64_t value, uint64_t timeout_ns) {
+    VkCtx *c = vk_ctx();
+    if (!c || !part_sem) return 0;
+    VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
+                              .pSemaphores = &part_sem, .pValues = &value};
+    return vkWaitSemaphores(c->device, &wi, timeout_ns) == VK_SUCCESS;
+}
+
+static int gpu_wait_ns(uint64_t fence, uint64_t timeout_ns) {   // the timeline itself, not the completion thread's done
+    VkCtx *c = vk_ctx();
+    if (!c) return 0;
+    VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
+                              .pSemaphores = &c->timeline, .pValues = &fence};
+    return vkWaitSemaphores(c->device, &wi, timeout_ns) == VK_SUCCESS;
+}
+
+#define EARLY_MAX 32
+// The final pages in pages, their write-back in *cb (a claimed slot) when there is any; their number.
+static int early_part(VkCtx *c, VkCommandBuffer *cb, uint64_t *pages) {
+    uint64_t ops = split_cover;
+    split_cover = 0;
+    *cb = VK_NULL_HANDLE;
+    int on = mem_early_part_on();
+    if (!ops || on <= 0 || !RT_KNOB_ON(on)) return 0;   // "ab": the A blocks' parts publish nothing
+    static int set;
+    if (!set) set = 1, mem_early_set_part(part_wait_ns, gpu_wait_ns);   // before the first value is published
+    int n = mem_early_part_pages(pages, EARLY_MAX, cur_fence), k = 0;
+    for (int i = 0; i < n; i++)   // the cheap test first: most parts hold no candidate's last write
+        if (vk_exec_early_final(cur_fence, pages[i], pages[i] + 0x1000, ops)) pages[k++] = pages[i];
+    if (!(n = k)) return 0;
+    int ei = claim_slot(c, cur_fence);
+    *cb = slots[ei].cb;
+    VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+                                   .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+    vkBeginCommandBuffer(*cb, &bi);
+    if (vk_guard_on()) vk_guard_cb_begin(*cb);
+    int cand = n;
+    n = vk_mem_mirror_early(*cb, pages, n, cur_fence, ops);
+    vkEndCommandBuffer(*cb);
+    static uint64_t wp = 1;   // MKW_TRACE_WPAGE (diagnosis): that page's publications, the first 64
+    static int nwp;
+    if (wp == 1) wp = cfg_get("MKW_TRACE_WPAGE") ? strtoull(cfg_get("MKW_TRACE_WPAGE"), NULL, 16) & ~0xfffull : 0;
+    for (int i = 0; wp && i < n; i++)
+        if (pages[i] == wp && nwp++ < 64)
+            rt_log("vk: early part of fence %llu covers %llu ops, part %llu: page %#llx final (%d candidates final by "
+                   "the walk)", (unsigned long long)cur_fence, (unsigned long long)ops, (unsigned long long)(part_val + 1),
+                   (unsigned long long)pages[i], cand);
+    return n;
+}
+
 VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra) {
     simtrace("sp", cur_fence, (uint64_t)nextra, 0);   // MKW_SIMTRACE: a part of the submit goes (chunks after it)
     VkCtx *c = vk_ctx();
@@ -544,16 +600,21 @@ VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra) {
     simtrace("su", cur_fence, 0, 0);   // MKW_SIMTRACE: uploads flushed
     VkCommandBuffer pro = prologue(c, cur_fence);
     simtrace("sq", cur_fence, 0, 0);   // prologue made
+    uint64_t epages[EARLY_MAX];
+    VkCommandBuffer ecb;
+    int nep = early_part(c, &ecb, epages);   // after the prologue: it records the bases the early merges read
     if (ss) q1 = kern_now_ns(), ss_ns[SS_SPLIT_PRO] += q1 - q0, q0 = q1;
-    VkCommandBufferSubmitInfo cbi[3 + VK_SPLIT_EXTRA] = {
+    VkCommandBufferSubmitInfo cbi[4 + VK_SPLIT_EXTRA] = {
         {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = pro},
         {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb}};
     if (nextra > VK_SPLIT_EXTRA) rt_fatal("vk: %d command buffers after a part (at most %d)", nextra, VK_SPLIT_EXTRA);
     for (int i = 0; i < nextra; i++)
         cbi[2 + i] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = extra[i]};
-    if (tail) cbi[2 + nextra] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = tail};
+    int ncb = 2 + nextra;
+    if (ecb) cbi[ncb++] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = ecb};
+    if (tail) cbi[ncb++] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = tail};
     VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-                        .commandBufferInfoCount = (pro ? 2u : 1u) + (uint32_t)nextra + (tail ? 1u : 0u),
+                        .commandBufferInfoCount = (uint32_t)ncb - (pro ? 0u : 1u),
                         .pCommandBufferInfos = pro ? cbi : cbi + 1};
     VkSemaphoreSubmitInfo sig[2] = {{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = part_sem,
                                      .value = part_val + 1, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT}};
@@ -580,6 +641,7 @@ VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra) {
     if (ss) ss_ns[SS_SPLIT_SUBMIT2] += kern_now_ns() - k0, ss_splits++;
     vk_queue_unlock();
     if (vk_sim_on()) vk_sim_part();
+    for (int i = 0; i < nep; i++) mem_early_part_pub(epages[i], cur_fence, part_val + 1);   // MKW_EARLY_PART
     vk_mem_note_submit(++part_val);   // objects destroyed from here on may be in use by the part just submitted
     if (ss) k0 = kern_now_ns();
     CmdSlot *s = take_slot(c, cur_fence);   // the submitted part keeps its slot until the value is reached

@@ -388,6 +388,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
     *w = *ex0;
     P.nch = P.nupd = P.ncond = P.cplan.n = 0;
     P.plan_ops = 0;
+    vk_exec_early_begin(ex0->fence);   // MKW_EARLY_PART: what the submission writes, by position
     P.ndimg = P.dimg_over = 0, P.wdimg = P.dc_img = VK_NULL_HANDLE, P.wdlayers = P.dc_left = 0;
     P.wq.n = 0, P.wq.cur = 0;   // as the serial replay's, per submission (vk_exec_record)
     if (!P.pipe_now) P.ntid = P.pre_from = 0;   // (with it, prescan noted and checked them all)
@@ -402,6 +403,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
         const void *a = nvn_op_payload(h);
         Pos at = p;   // the op itself: a cut before it starts the next chunk there
         p.h = nvn_op_next(h);
+        vk_exec_early_op(h, P.plan_ops + 1);   // its replay position (vk_exec_op_pos)
         if (P.head_now && head_stop(h, a)) {
             if (!head_end(&at, w, draws)) return 0;
             in_chunk = 0;
@@ -855,6 +857,10 @@ static void send_ready(int wait) {
             else vk_exec_pass_end(P.ex);
             P.first_ns += kern_now_ns() - P.t_job;
         }
+        // MKW_EARLY_PART: the ops before the next chunk are in the part (its start is known once it is handed out; one
+        // less: an op cut at a chunk's start counts in it)
+        int nx = P.sent < __atomic_load_n(&P.avail, __ATOMIC_ACQUIRE);
+        vk_sync_split_cover(nx && P.ch[P.sent].op0 ? P.ch[P.sent].op0 - 1 : 0);
         P.ex->cb = vk_sync_split_with(cbs, P.sent - from);
         if (!wait) return;
     }
@@ -922,6 +928,7 @@ int vk_exec_par(VkExec *ex, const uint64_t *handles, int n, int diag) {
     plat_mutex_lock(&P.lock);   // the walk is done: every chunk handed out
     __atomic_store_n(&P.avail, P.nch, __ATOMIC_RELEASE);
     P.walking = 0;
+    vk_exec_early_end();
     plat_cond_broadcast(&P.work);
     plat_mutex_unlock(&P.lock);
     uint64_t t1 = kern_now_ns();

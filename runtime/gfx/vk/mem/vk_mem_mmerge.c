@@ -70,7 +70,7 @@ typedef struct {
 } MSub;
 // One range of a pool written this submission: [lo, hi) from import_lo; its base, from lo & ~3, at boff of base chunk
 // ci (-1: none, the range is copied whole).
-typedef struct { PoolRec *r; uint64_t lo, hi, boff; int ci, next; } MJob;
+typedef struct { PoolRec *r; uint64_t lo, hi, boff; int ci, next, early; } MJob;   // early: merged at a part (mmerge_early)
 
 int mmerge_mode = -1;              // MKW_MIRROR_MERGE (rt_knob)
 int mmerge_all;                    // MKW_MIRROR_MERGE_ALL=1: shadowed pools too (vk_mem_mirror.c merged)
@@ -90,6 +90,7 @@ static volatile int32_t npending;             // base copies of cur and ended, r
 static uint32_t sub_id = 1;
 static MJob *jobs;
 static int njobs, cjobs, *order, corder;
+static int mm_based;   // mm_lock: jobs of cur whose bases the last prologue recorded (MKW_EARLY_PART)
 static MChunk spare[3][SPARE];                // by kind: base, table, device table
 static int nspare[3];
 static VkDescriptorPool dspare[SPARE];
@@ -99,7 +100,7 @@ static int cdinfo;
 static VkBufferCopy *regions;
 static int cregions;
 // since the last summary
-static uint64_t s_jobs, s_bytes, s_base_bytes, s_fallback, s_dispatches, s_notes;
+static uint64_t s_jobs, s_bytes, s_base_bytes, s_fallback, s_dispatches, s_notes, s_early_jobs, s_early_pages;
 static volatile int64_t s_changed, s_kept;     // census, added at the fences
 static void tq_log(char *out, size_t n, double f);
 
@@ -338,7 +339,7 @@ static void job_add(PoolRec *r, uint64_t lo, uint64_t hi) {
     if (ci < 0) s_fallback++;
     if (njobs == cjobs) vk_mem_grow((void **)&jobs, &cjobs, sizeof *jobs);
     int j = njobs++;
-    jobs[j] = (MJob){r, lo, hi, boff, ci, r->mm_head};
+    jobs[j] = (MJob){r, lo, hi, boff, ci, r->mm_head, 0};
     r->mm_head = r->mm_hit = j;
     if (ci < 0) return;
     if (cur->nbp == cur->cbp) vk_mem_grow((void **)&cur->bp, &cur->cbp, sizeof *cur->bp);
@@ -363,6 +364,11 @@ void mmerge_note(PoolRec *r, uint64_t off, uint64_t size) {
     int mine = r->mm_sub == cur->id;
     // Most notes repeat a range of the submission (a binding used by draw after draw): the job that covered the last.
     if (mine && jobs[r->mm_hit].lo <= lo && jobs[r->mm_hit].hi >= hi) {
+        static int late;   // MKW_EARLY_PART: covered by a job its part already merged (not expected)
+        if (jobs[r->mm_hit].early && late++ < 40)
+            rt_log("mem: mirror merge: a write into %#llx-%#llx inside a job merged at its part, fence %llu op %llu",
+                   (unsigned long long)(r->import_lo + lo), (unsigned long long)(r->import_lo + hi),
+                   (unsigned long long)vk_exec_recording_fence(), (unsigned long long)vk_exec_op_pos());
         plat_mutex_unlock(&mm_lock);
         return;
     }
@@ -372,6 +378,12 @@ void mmerge_note(PoolRec *r, uint64_t off, uint64_t size) {
     pl[0] = lo, ph[0] = hi;
     for (int j = mine ? r->mm_head : -1; j >= 0 && np; j = jobs[j].next) {
         uint64_t a = jobs[j].lo, b = jobs[j].hi;
+        static int late;   // MKW_EARLY_PART: a write after its part into bytes already merged there (not expected)
+        if (jobs[j].early && b > lo && a < hi && late++ < 40)
+            rt_log("mem: mirror merge: a write into %#llx-%#llx after its part's write-back (job %#llx-%#llx), fence "
+                   "%llu op %llu", (unsigned long long)(r->import_lo + lo), (unsigned long long)(r->import_lo + hi),
+                   (unsigned long long)(r->import_lo + a), (unsigned long long)(r->import_lo + b),
+                   (unsigned long long)vk_exec_recording_fence(), (unsigned long long)vk_exec_op_pos());
         if (a <= lo && b >= hi) r->mm_hit = j;
         for (int i = 0; i < np; i++) {
             if (b <= pl[i] || a >= ph[i]) continue;
@@ -463,6 +475,7 @@ int mmerge_prologue(VkCommandBuffer cb, int after_uploads) {
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, after_uploads ? VK_ACCESS_2_MEMORY_READ_BIT : 0), rec++;
     }
     if (ended) vk_completion_add(ended->fence, give_back, ended), ended = NULL;   // its last bases are in
+    if (cur) mm_based = njobs;
     plat_mutex_unlock(&mm_lock);
     return rec;
 }
@@ -488,6 +501,76 @@ static int job_cmp(const void *x, const void *y) {   // pools in order, then by 
     return a->lo < b->lo ? -1 : a->lo > b->lo;
 }
 
+// mm_lock held: jobs idx[0..n), all with a base, merged into the pool in one dispatch (census: counted in slot).
+// Returns the commands recorded.
+static int merge_jobs(VkCommandBuffer cb, MSub *s, const int *idx, int n, uint32_t slot, int census) {
+    MTable tb;
+    VkDescriptorSet ds = table_alloc(s, (uint64_t)n * sizeof(MEntry), &tb) ? set_alloc(s) : VK_NULL_HANDLE;
+    if (!ds) rt_fatal("vk: the mirror merge could not record its merges (MKW_MIRROR_MERGE=0 avoids it)");
+    MEntry *t = tb.map;
+    uint32_t words = 0;
+    for (int i = 0; i < n; i++) {
+        const MJob *j = &jobs[idx[i]];
+        uint64_t alo = j->lo & ~3ull, hi4 = (j->hi + 3) & ~3ull;
+        t[i] = (MEntry){(uint32_t)j->lo, (uint32_t)j->hi, (uint32_t)j->boff, words, (uint32_t)j->r->mm_idx | (uint32_t)j->ci << 16};
+        words += (uint32_t)((hi4 - alo) / 4);
+    }
+    table_send(cb, s, &tb);
+    set_write(s, ds, 1, slot, tb.dbuf, tb.doff, tb.size);
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipe_merge);
+    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &ds, 0, NULL);
+    uint32_t pc[3] = {(uint32_t)n, words, (uint32_t)census};
+    vkCmdPushConstants(cb, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, pc);
+    uint32_t groups = (words + 2047) / 2048;   // as in bases_record
+    vkCmdDispatch(cb, groups < 1024 ? groups : 1024, 1, 1);
+    s_dispatches++;
+    return 6;
+}
+
+// MKW_EARLY_PART (memory_early_sub.c), sending a part of fence whose commands hold its first ops ops: of the guest
+// pages[0..n), those whose bytes are final there are kept (moved to the front, their number returned), and the jobs
+// writing them merged into the pool in cb, after every command before it; the end of the submission skips them. A page
+// is final when every job writing it has its base recorded (the prologue sent with this part, or before) and its whole
+// range has no write by fence after the part (mem_early_sub_final); a page with no job the GPU wrote in guest memory
+// itself (a pool not mirrored). The jobs are disjoint and no later op writes their bytes: no later merge or copy moves
+// them, so the CPU's writes after the game's read stay (the submission's end would have merged them again).
+int mmerge_early(VkCommandBuffer cb, uint64_t *pages, int n, uint64_t fence, uint64_t ops) {
+    plat_mutex_lock(&mm_lock);
+    int based = cur && cur->nbp ? mm_based : njobs, keep = 0, nsel = 0;
+    while (corder < njobs) vk_mem_grow((void **)&order, &corder, sizeof *order);
+    for (int i = 0; i < n; i++) {
+        uint64_t p = pages[i];
+        int ok = vk_exec_early_final(fence, p, p + 0x1000, ops), n0 = nsel;
+        for (int j = 0; ok && cur && j < njobs; j++) {
+            const MJob *J = &jobs[j];
+            uint64_t lo = J->r->import_lo + J->lo, hi = J->r->import_lo + J->hi;
+            if (hi <= p || lo >= p + 0x1000 || J->early) continue;
+            if (j >= based || J->ci < 0 || !vk_exec_early_final(fence, lo, hi, ops)) ok = 0;
+            int seen = 0;
+            for (int k = 0; k < nsel && !seen; k++) seen = order[k] == j;
+            if (ok && !seen) order[nsel++] = j;
+        }
+        if (!ok) {
+            nsel = n0;
+            continue;
+        }
+        pages[keep++] = p;
+    }
+    if (nsel) {
+        for (int k = 0; k < nsel; k++) jobs[order[k]].early = 1;
+        barrier(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+        merge_jobs(cb, cur, order, nsel, cur->id % CENSUS_SLOTS, 0);
+        barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_HOST_BIT | VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_HOST_READ_BIT | VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+        s_early_jobs += (uint64_t)nsel;
+    }
+    s_early_pages += (uint64_t)keep;
+    plat_mutex_unlock(&mm_lock);
+    return keep;
+}
+
 // The submission's end (vk_mem_mirror_end), after its last command: every job with a base merged in one dispatch, the
 // others copied whole. Adds the bytes to *bytes; returns the commands recorded.
 int mmerge_end(VkCommandBuffer cb, uint64_t fence, uint64_t *bytes) {
@@ -511,24 +594,15 @@ int mmerge_end(VkCommandBuffer cb, uint64_t fence, uint64_t *bytes) {
                     VK_ACCESS_2_TRANSFER_WRITE_BIT);
         rec++;
         int nm = 0;
-        for (int i = 0; i < njobs; i++) nm += jobs[i].ci >= 0;
-        MTable tb;
-        VkDescriptorSet ds = nm && table_alloc(s, (uint64_t)nm * sizeof(MEntry), &tb) ? set_alloc(s) : VK_NULL_HANDLE;
-        if (nm && !ds) rt_fatal("vk: the mirror merge could not record its merges (MKW_MIRROR_MERGE=0 avoids it)");
-        MEntry *t = ds ? tb.map : NULL;
-        uint32_t words = 0;
-        int ne = 0;
-        for (int i = 0; i < njobs;) {
+        for (int i = 0; i < njobs;) {   // the jobs without a base copied whole, per pool; the others merged after
             const MJob *j0 = &jobs[order[i]];
             int k = 0;
             for (; i < njobs && jobs[order[i]].r == j0->r; i++) {
                 const MJob *j = &jobs[order[i]];
+                if (j->early) continue;   // merged at a part already (mmerge_early)
                 s_jobs++, s_bytes += j->hi - j->lo, *bytes += j->hi - j->lo;
                 if (j->ci >= 0) {
-                    uint64_t alo = j->lo & ~3ull, hi4 = (j->hi + 3) & ~3ull;
-                    t[ne++] = (MEntry){(uint32_t)j->lo, (uint32_t)j->hi, (uint32_t)j->boff, words,
-                                       (uint32_t)j->r->mm_idx | (uint32_t)j->ci << 16};
-                    words += (uint32_t)((hi4 - alo) / 4);
+                    order[nm++] = order[i];   // nm <= i: the merges collect at the front, in order
                     continue;
                 }
                 if (k == cregions) vk_mem_grow((void **)&regions, &cregions, sizeof *regions);
@@ -536,16 +610,8 @@ int mmerge_end(VkCommandBuffer cb, uint64_t fence, uint64_t *bytes) {
             }
             if (k) vkCmdCopyBuffer(cb, j0->r->mbuf, j0->r->buf, (uint32_t)k, regions), rec++;
         }
-        if (ne) {
-            table_send(cb, s, &tb);
-            set_write(s, ds, 1, slot, tb.dbuf, tb.doff, tb.size);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipe_merge);
-            vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &ds, 0, NULL);
-            uint32_t pc[3] = {(uint32_t)ne, words, (uint32_t)census_on};
-            vkCmdPushConstants(cb, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, pc);
-            uint32_t groups = (words + 2047) / 2048;   // as in bases_record
-            vkCmdDispatch(cb, groups < 1024 ? groups : 1024, 1, 1);
-            rec += 6, s_dispatches++;
+        if (nm) {
+            rec += merge_jobs(cb, s, order, nm, slot, census_on);
             vk_exec_draw_forget();   // the compute pipeline and set bound here are not the recorder's
             if (census_on) {
                 CensusCb *cc = malloc(sizeof *cc);
@@ -560,7 +626,7 @@ int mmerge_end(VkCommandBuffer cb, uint64_t fence, uint64_t *bytes) {
                 VK_ACCESS_2_HOST_READ_BIT | VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
         rec++;
     }
-    njobs = 0;
+    njobs = mm_based = 0;
     if (s) {
         s->fence = fence;
         if (s->nbp) ended = s;   // the last part's prologue takes its last bases, then gives it back
@@ -577,11 +643,14 @@ void mmerge_log(char *out, size_t n, double f) {
     if (!ready) return tq_log(out, n, f);
     plat_mutex_lock(&mm_lock);
     uint64_t jb = s_jobs, by = s_bytes, bb = s_base_bytes, fb = s_fallback, nd = s_dispatches, nn = s_notes;
-    s_jobs = s_bytes = s_base_bytes = s_fallback = s_dispatches = s_notes = 0;
+    uint64_t ej = s_early_jobs, ep = s_early_pages;
+    s_jobs = s_bytes = s_base_bytes = s_fallback = s_dispatches = s_notes = s_early_jobs = s_early_pages = 0;
     plat_mutex_unlock(&mm_lock);
     double M = 1048576.0;
     int k = snprintf(out, n, "; merged write-back: %.1f jobs in %.1f dispatches from %.1f notes, %.3f MiB, bases %.3f MiB, "
                      "%.1f copied whole", jb / f, nd / f, nn / f, by / f / M, bb / f / M, fb / f);
+    if ((ej || ep) && k > 0 && (size_t)k < n)
+        k += snprintf(out + k, n - (size_t)k, ", at a part %.2f jobs for %.2f pages read early (MKW_EARLY_PART)", ej / f, ep / f);
     if (census_on && k > 0 && (size_t)k < n)
         k += snprintf(out + k, n - (size_t)k, ", census: GPU changed %.3f MiB, CPU bytes kept %.1f KiB (MKW_MIRROR_MERGE_CENSUS)",
                  plat_xchg64(&s_changed, 0) / f / M, plat_xchg64(&s_kept, 0) / f / 1024.0);

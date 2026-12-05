@@ -240,6 +240,11 @@ void vk_exec_drew(VkExec *ex);   // after a draw vk_exec_op recorded outside wal
 int vk_exec_state_op(VkExec *ex, uint32_t op, const void *a);
 // seen_depth: the depth images earlier chunks bound (nseen -1: unknown), which clear layer by layer (dc_layered)
 void vk_exec_chunk_begin(VkExec *ex, const VkImage *seen_depth, int nseen);
+// MKW_EARLY_PART (vk_exec_early.c): the walk of a submission lists its writes by position; a range is final once the
+// part holding its first ops ops is done (vk_exec_early_final, vk.h)
+void vk_exec_early_begin(uint64_t fence);
+void vk_exec_early_op(const op_hdr *h, uint64_t pos);
+void vk_exec_early_end(void);
 void vk_exec_op_pos_set(uint64_t pos);   // a chunk's thread: the position before its first op
 void vk_exec_chunk_end(VkExec *ex);
 // MKW_SEC_DRAWS (vk_exec_sec.c): a chunk's passes recorded in secondaries of N draws (a measurement)

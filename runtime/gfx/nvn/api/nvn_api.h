@@ -140,6 +140,13 @@ int nvn_subw_on(void);
 void nvn_subw_begin(void);
 void nvn_subw_op(uint32_t op, const uint8_t *payload);
 void nvn_subw_commit(uint64_t fence);
+// The same walk over any op stream (MKW_EARLY_PART: the replay's of its submission, OP_QUEUE marks included): each range
+// a draw, dispatch, copy, clear, counter or uniform update writes goes to sink (other: not a draw's or dispatch's).
+typedef struct NvnSubw NvnSubw;
+NvnSubw *nvn_subw_new(void (*sink)(void *u, uint64_t a, uint64_t n, uint32_t other), void *u);
+void nvn_subw_walk_begin(NvnSubw *w);
+void nvn_subw_walk_op(NvnSubw *w, uint32_t op, const uint8_t *payload);
+int nvn_subw_walk_unknown(const NvnSubw *w);   // nonzero: a write it cannot place (its UNK_* + 1)
 void nvn_progw_present(uint64_t serial, uint32_t stages);
 void nvn_progw_stage(uint64_t serial, int stage, uint64_t bits);
 extern volatile uint32_t *nvn_sub_event_val[64];

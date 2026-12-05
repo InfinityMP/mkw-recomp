@@ -337,6 +337,11 @@ void vk_mem_mirror_begin(void);
 int vk_mem_mirror_end(VkCommandBuffer cb, uint64_t fence);
 int vk_mem_mirror_pending(void);
 void vk_mem_mirror_prologue(VkCommandBuffer cb);
+// MKW_EARLY_PART (vk_sync_split_with): of pages[0..n), those final once the part of fence holding its first ops ops is
+// done kept at the front (their number returned), their mirrors' write-back recorded into cb (vk_mem_mmerge.c)
+int vk_mem_mirror_early(VkCommandBuffer cb, uint64_t *pages, int n, uint64_t fence, uint64_t ops);
+int vk_exec_early_final(uint64_t fence, uint64_t lo, uint64_t hi, uint64_t ops);   // vk_exec_early.c
+void vk_sync_split_cover(uint64_t ops);   // the next part's commands hold its submission's first ops ops (0 unknown)
 // Shadow storage (vk_memory.c): vk_sync.c calls vk_mem_shadow_sync right before each submit; the replay notes every GPU
 // write into CPU-visible memory at record time (vk_mem_gpu_pending) and reports it at the fence with vk_gpu_written,
 // which copies the bytes back into guest memory before telling the texture cache (vk_guest_written).

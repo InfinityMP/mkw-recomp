@@ -462,6 +462,7 @@ static void maybe_split(VkExec *ex) {
     if (ex->recorded == part_start) return;
     int reopen = ex->in_pass;
     if (reopen) split_ending = 1, vk_exec_pass_end(ex), split_ending = 0, n_in_pass++;
+    vk_sync_split_cover(x_pos);   // MKW_EARLY_PART: the ops up to this one are in the part
     ex->cb = vk_sync_split();
     part_start = ex->recorded, part_first = 0;
     part_t0 = kern_now_ns();

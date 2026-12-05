@@ -67,103 +67,164 @@ void nvn_progw_stage(uint64_t serial, int stage, uint64_t bits) {
 
 int nvn_subw_on(void) { return mem_early_sub_mode(); }
 
-// This submit: its write ranges, binds made in it, and why it is unknown (UNK_*).
+// A walk's state (NvnSubw): binds made in it, per queue in a stream nvn_qorder.c built (OP_QUEUE), and why it is
+// unknown (UNK_*). Each range found goes to its sink: the game's submit keeps them (S, below); the replay's walk of
+// its submission (MKW_EARLY_PART, vk_exec_par.c) places them at their op's position.
 enum { UNK_PROG, UNK_BIND, UNK_T2B, UNK_SIZE, UNK_FULL, UNK_KINDS };
 static const char *const unk_name[UNK_KINDS] = {"program not translated yet", "bind from another submit",
                                                 "texture-to-buffer copy", "storage buffer without a size", "too many ranges"};
-static struct {
-    int on, unknown, n;
-    uint64_t r[2 * SUBW_MAX];
+#define QUEUES 4
+typedef struct {
+    uint64_t queue;   // OP_QUEUE's id (0 before any)
     uint64_t serial;
     int prog_set;
     uint16_t ssbo_set[STAGES], ubo_set;
     p_bind_buf ssbo[STAGES][16], ubo[16];   // ubo: the compute stage's, read as storage at c0 0x210 (vk_exec_bind.c)
-} S;
-static uint64_t n_sub, n_known, n_unk[UNK_KINDS];
+} SubBinds;
+struct NvnSubw {
+    int unknown, nq;
+    uint32_t other;   // the op adding now is not a draw or dispatch (a copy, clear, counter or uniform update)
+    SubBinds q[QUEUES], *b;
+    void (*sink)(void *u, uint64_t a, uint64_t n, uint32_t other);
+    void *u;
+};
 
-void nvn_subw_begin(void) {
-    S.on = nvn_subw_on() != 0;
-    S.unknown = 0, S.n = 0, S.serial = 0, S.prog_set = 0, S.ubo_set = 0;
-    memset(S.ssbo_set, 0, sizeof S.ssbo_set);
+static void unknown(NvnSubw *w, int why) {
+    if (!w->unknown) w->unknown = why + 1;
 }
 
-static void unknown(int why) {
-    if (!S.unknown) S.unknown = why + 1;
-}
-
-static void add(uint64_t a, uint64_t n) {
+static void add(NvnSubw *w, uint64_t a, uint64_t n) {
     if (!a || !n || nvn_gpu_only(a)) return;
-    for (int i = S.n - 1; i >= 0 && i >= S.n - 16; i--)
-        if (S.r[2 * i] == a && S.r[2 * i + 1] == n) return;
-    if (S.n == SUBW_MAX) return unknown(UNK_FULL);
-    S.r[2 * S.n] = a, S.r[2 * S.n + 1] = n, S.n++;
+    w->sink(w->u, a, n, w->other);
 }
 
-static void add_bind(const p_bind_buf *b) {
+static void add_bind(NvnSubw *w, const p_bind_buf *b) {
     if (!b->addr) return;   // the replay binds a zero buffer
-    if (!b->size) return unknown(UNK_SIZE);   // bound to the end of its backing
+    if (!b->size) return unknown(w, UNK_SIZE);   // bound to the end of its backing
     uint64_t lead = nvn_subw_align ? b->addr & (nvn_subw_align - 1) : 0;
-    add(b->addr - lead, b->size + lead);
+    add(w, b->addr - lead, b->size + lead);
 }
 
-static void use(uint32_t stages) {
-    if (!S.prog_set) return unknown(UNK_BIND);
-    if (!S.serial) return;   // no program: the replay draws nothing
-    ProgW *e = pw_find(S.serial, 0);
+static void use(NvnSubw *w, uint32_t stages) {
+    SubBinds *B = w->b;
+    if (!B->prog_set) return unknown(w, UNK_BIND);
+    if (!B->serial) return;   // no program: the replay draws nothing
+    ProgW *e = pw_find(B->serial, 0);
     uint32_t present = e ? __atomic_load_n(&e->present, __ATOMIC_ACQUIRE) : 0;
-    if (!(present & 0x100)) return unknown(UNK_PROG);
+    if (!(present & 0x100)) return unknown(w, UNK_PROG);
     stages &= present;
     for (int st = 0; st < STAGES; st++) {
         if (!(stages >> st & 1)) continue;
-        uint64_t w = __atomic_load_n(&e->w[st], __ATOMIC_ACQUIRE);
-        if (!(w & PW_KNOWN) || (w & NVN_PROGW_OTHER)) return unknown(UNK_PROG);
-        for (uint32_t m = (uint32_t)(w & 0xffff); m; m &= m - 1) {
+        uint64_t m64 = __atomic_load_n(&e->w[st], __ATOMIC_ACQUIRE);
+        if (!(m64 & PW_KNOWN) || (m64 & NVN_PROGW_OTHER)) return unknown(w, UNK_PROG);
+        for (uint32_t m = (uint32_t)(m64 & 0xffff); m; m &= m - 1) {
             int k = __builtin_ctz(m);
-            if (!(S.ssbo_set[st] >> k & 1)) return unknown(UNK_BIND);
-            add_bind(&S.ssbo[st][k]);
+            if (!(B->ssbo_set[st] >> k & 1)) return unknown(w, UNK_BIND);
+            add_bind(w, &B->ssbo[st][k]);
         }
-        for (uint32_t m = (uint32_t)(w >> 16 & 0xffff); m; m &= m - 1) {
+        for (uint32_t m = (uint32_t)(m64 >> 16 & 0xffff); m; m &= m - 1) {
             int k = __builtin_ctz(m);
-            if (!(S.ubo_set >> k & 1)) return unknown(UNK_BIND);
-            add_bind(&S.ubo[k]);
+            if (!(B->ubo_set >> k & 1)) return unknown(w, UNK_BIND);
+            add_bind(w, &B->ubo[k]);
         }
     }
 }
 
-void nvn_subw_op(uint32_t op, const uint8_t *a) {
-    if (!S.on || S.unknown) return;
+void nvn_subw_walk_begin(NvnSubw *w) {
+    w->unknown = 0, w->nq = 1, w->other = 0, w->b = &w->q[0];
+    memset(w->b, 0, sizeof *w->b);
+}
+
+int nvn_subw_walk_unknown(const NvnSubw *w) { return w->unknown; }
+
+NvnSubw *nvn_subw_new(void (*sink)(void *u, uint64_t a, uint64_t n, uint32_t other), void *u) {
+    NvnSubw *w = calloc(1, sizeof *w);
+    if (!w) rt_fatal("nvn: out of memory (submit writes)");
+    w->sink = sink, w->u = u;
+    nvn_subw_walk_begin(w);
+    return w;
+}
+
+void nvn_subw_walk_op(NvnSubw *w, uint32_t op, const uint8_t *a) {
+    if (w->unknown) return;
+    SubBinds *B = w->b;
+    w->other = 0;
     switch (op) {
+    case OP_QUEUE: {   // another queue's ops follow, with its own binds
+        uint64_t id = ((const p_queue *)a)->id;
+        int i = 0;
+        while (i < w->nq && w->q[i].queue != id) i++;
+        if (i == w->nq) {
+            if (w->nq == QUEUES) return unknown(w, UNK_BIND);
+            if (w->nq == 1 && !w->q[0].queue) i = 0;   // the stream's first mark names the queue of what came before
+            else memset(&w->q[w->nq++], 0, sizeof *w->q);
+            w->q[i].queue = id;
+        }
+        w->b = &w->q[i];
+        break;
+    }
     case OP_BIND_PROGRAM: {
         const p_bind_program *b = (const p_bind_program *)a;
-        S.serial = b->prog ? b->prog->serial : 0, S.prog_set = 1;
+        B->serial = b->prog ? b->prog->serial : 0, B->prog_set = 1;
         break;
     }
     case OP_BIND_SSBO: {
         const p_bind_buf *b = (const p_bind_buf *)a;
         if (b->stage >= 0 && b->stage < STAGES && b->index >= 0 && b->index < 16)
-            S.ssbo[b->stage][b->index] = *b, S.ssbo_set[b->stage] |= (uint16_t)(1u << b->index);
+            B->ssbo[b->stage][b->index] = *b, B->ssbo_set[b->stage] |= (uint16_t)(1u << b->index);
         break;
     }
     case OP_BIND_UBO: {
         const p_bind_buf *b = (const p_bind_buf *)a;
-        if (b->stage == CS && b->index >= 0 && b->index < 16) S.ubo[b->index] = *b, S.ubo_set |= (uint16_t)(1u << b->index);
+        if (b->stage == CS && b->index >= 0 && b->index < 16) B->ubo[b->index] = *b, B->ubo_set |= (uint16_t)(1u << b->index);
         break;
     }
-    case OP_DRAW: case OP_DRAW_IDX: case OP_DRAW_IDX_IND: case OP_DRAW_MESH: use(0xff & ~(1u << CS)); break;
-    case OP_DISPATCH: case OP_DISPATCH_IND: use(1u << CS); break;
-    case OP_COPY_B2B: add(((const p_copy_b2b *)a)->dst, ((const p_copy_b2b *)a)->size); break;
-    case OP_CLEAR_BUF: add(((const p_clear_buf *)a)->addr, ((const p_clear_buf *)a)->size); break;
-    case OP_REPORT_COUNTER: add(((const p_report_counter *)a)->addr, 16); break;
-    case OP_UPDATE_UB: add(((const p_update_ub *)a)->dst, ((const p_update_ub *)a)->size); break;
-    case OP_COPY_T2B: unknown(UNK_T2B); break;
-    default: break;
+    case OP_DRAW: case OP_DRAW_IDX: case OP_DRAW_IDX_IND: case OP_DRAW_MESH: use(w, 0xff & ~(1u << CS)); break;
+    case OP_DISPATCH: case OP_DISPATCH_IND: use(w, 1u << CS); break;
+    default:
+        w->other = 1;
+        switch (op) {
+        case OP_COPY_B2B: add(w, ((const p_copy_b2b *)a)->dst, ((const p_copy_b2b *)a)->size); break;
+        case OP_CLEAR_BUF: add(w, ((const p_clear_buf *)a)->addr, ((const p_clear_buf *)a)->size); break;
+        case OP_REPORT_COUNTER: add(w, ((const p_report_counter *)a)->addr, 16); break;
+        case OP_UPDATE_UB: add(w, ((const p_update_ub *)a)->dst, ((const p_update_ub *)a)->size); break;
+        case OP_COPY_T2B: unknown(w, UNK_T2B); break;
+        default: break;
+        }
     }
+}
+
+// The game's submit: its write ranges (the last 16 kept apart: a binding used by draw after draw repeats).
+static struct {
+    int on, n;
+    uint64_t r[2 * SUBW_MAX];
+    NvnSubw *w;
+} S;
+static uint64_t n_sub, n_known, n_unk[UNK_KINDS];
+
+static void sub_sink(void *u, uint64_t a, uint64_t n, uint32_t other) {
+    (void)u, (void)other;
+    for (int i = S.n - 1; i >= 0 && i >= S.n - 16; i--)
+        if (S.r[2 * i] == a && S.r[2 * i + 1] == n) return;
+    if (S.n == SUBW_MAX) return unknown(S.w, UNK_FULL);
+    S.r[2 * S.n] = a, S.r[2 * S.n + 1] = n, S.n++;
+}
+
+void nvn_subw_begin(void) {
+    S.on = nvn_subw_on() != 0;
+    if (S.on && !S.w) S.w = nvn_subw_new(sub_sink, NULL);
+    S.n = 0;
+    if (S.w) nvn_subw_walk_begin(S.w);
+}
+
+void nvn_subw_op(uint32_t op, const uint8_t *a) {
+    if (S.on) nvn_subw_walk_op(S.w, op, a);
 }
 
 void nvn_subw_commit(uint64_t fence) {
     if (!S.on) return;
     n_sub++;
-    if (S.unknown) n_unk[S.unknown - 1]++;
+    if (S.w->unknown) n_unk[S.w->unknown - 1]++;
     else n_known++, mem_early_sub_wrote(S.r, S.n, fence);
     S.on = 0;
     if (n_sub == 3000) {

@@ -252,6 +252,7 @@ void mmerge_note(PoolRec *r, uint64_t off, uint64_t size);     // use_lock: the 
 int mmerge_pending(void);                                      // base copies for the next prologue
 int mmerge_prologue(VkCommandBuffer cb, int after_uploads);    // records them; returns the commands
 int mmerge_end(VkCommandBuffer cb, uint64_t fence, uint64_t *bytes);   // the merges, at the submission's end
+int mmerge_early(VkCommandBuffer cb, uint64_t *pages, int n, uint64_t fence, uint64_t ops);   // MKW_EARLY_PART
 void mmerge_log(char *out, size_t n, double frames);
 int mmerge_time_begin(VkCommandBuffer cb);                     // MKW_MIRROR_MERGE_TIME: -1 off
 void mmerge_time_end(VkCommandBuffer cb, int slot, uint64_t fence, int kind);   // 0 whole copy, 1 merge, 2 bases

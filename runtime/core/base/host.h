@@ -246,6 +246,15 @@ void mem_early_invalidate(uint64_t a, uint64_t n);                        // the
 int mem_early_sub_mode(void);                                             // MKW_EARLY_SUBMASK: 0 off, 1 on, 2 B blocks
 void mem_early_sub_wrote(const uint64_t *r, int n, uint64_t fence);      // MKW_EARLY_SUBMASK: all that fence writes,
                                                                           // n (addr, size) pairs known at its submit
+// MKW_EARLY_PART (memory_early_sub.c): an early read waits for the part of the submission with the page's last write
+int mem_early_part_on(void);
+void mem_early_set_part(int (*part_wait)(uint64_t value, uint64_t timeout_ns), int (*gpu_wait)(uint64_t, uint64_t));
+uint64_t mem_early_part_gpu(uint64_t page, uint64_t fence);   // the GPU reached fence (not yet its completion)
+int mem_early_part_pages(uint64_t *pages, int max, uint64_t fence);   // the pages early reads wait for, not yet
+                                                                      // published for fence
+void mem_early_part_pub(uint64_t page, uint64_t fence, uint64_t value);   // its part signals value
+int mem_early_part_wait(uint64_t page, uint64_t fence, uint64_t (*done)(void),
+                        int (*fwait)(uint64_t value, uint64_t timeout_ns));
 void mem_trap_stats(uint64_t *now, uint64_t *trapped_pages, uint64_t *access_fills, uint64_t *other_fills);
                                                            // pages trapped now; trapped and filled since the last call
 void mem_kernel_free(void *p, uint64_t size);              // TLR/TLS reuse after thread exit
