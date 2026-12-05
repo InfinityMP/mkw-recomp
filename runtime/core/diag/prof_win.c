@@ -357,9 +357,12 @@ void prof_sampler_write(void) {
     }
     fprintf(f, "mkw-prof 1\nbase %llx\nperiod_us 1000\nsamples %llu\ndropped %llu\n", (unsigned long long)(uintptr_t)GetModuleHandleW(NULL),
             (unsigned long long)total, (unsigned long long)dropped);
-    for (int i = 0; i < n_threads; i++)
-        fprintf(f, "thread %lu %llu %llu %u\n", threads[i].tid, (unsigned long long)threads[i].n,
-                (unsigned long long)threads[i].in_exe, threads[i].role);
+    for (int i = 0; i < n_threads; i++) {   // main, render and replay by their ids (the sample roles), else the name's
+        DWORD t = threads[i].tid;
+        unsigned role = t == main_tid ? 1 : t == render_tid ? 2 : t == replay_tid ? 3 : threads[i].role;
+        fprintf(f, "thread %lu %llu %llu %u\n", t, (unsigned long long)threads[i].n, (unsigned long long)threads[i].in_exe,
+                role);
+    }
     write_modules(f);
     int cnt = 0;
     for (uint32_t i = 0; i < PROF_SLOTS; i++)
