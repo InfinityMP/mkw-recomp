@@ -13,5 +13,6 @@ uint64_t vk_default_rt_reserve_mib(uint64_t heap_mib);                 // MKW_VK
 uint64_t vk_default_rt_block_mib(int discrete);                        // ... its blocks
 // ... the room a discrete GPU's texture pool leaves for it at start: from the targets' lines (0: none) and aspect (0: 16:9)
 uint64_t vk_default_rt_early_mib(uint32_t lines, uint32_t aspect_w, uint32_t aspect_h, uint64_t heap_mib);
+uint32_t vk_default_tex_drop(int discrete, uint64_t vram_mib);   // MKW_TEX_DROP=auto
 
 #endif

@@ -99,3 +99,10 @@ uint64_t vk_default_rt_early_mib(uint32_t lines, uint32_t aspect_w, uint32_t asp
     mib = (mib + block - 1) / block * block;
     return mib < cap ? mib : cap;
 }
+
+// Top levels an ASTC texture re-encoded on the GPU loses at creation (vk_tex_image.c, MKW_TEX_DROP=auto): one on a
+// discrete GPU of 4 GB or less, none elsewhere (the console's). At 1440 lines a GTX 1050 Ti held 854 MiB of textures
+// in system memory and its driver counted 5 401 MiB of 4 096 (w1091d, 05/12/2026); the re-encoded textures were 936
+// MiB of the open world's 1 707 (vr4), and a level 0 is three quarters of its chain. A 6 GB card keeps them: nothing was
+// measured there. Integrated GPUs keep them too: their textures are in the same RAM either way.
+uint32_t vk_default_tex_drop(int discrete, uint64_t vram_mib) { return discrete && vram_mib && vram_mib < 5120 ? 1 : 0; }

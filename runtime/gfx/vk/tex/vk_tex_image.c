@@ -39,6 +39,38 @@ static uint32_t tex_drop(VkImageType type, uint32_t w, uint32_t h, uint32_t leve
     return drop;
 }
 
+// MKW_TEX_DROP=auto|0|1|2 (default auto: 1 on a discrete GPU of 4 GB or less, vk_default_tex_drop; 0 elsewhere, the
+// console's textures): ASTC textures re-encoded on the GPU (BC1/BC7) of 1024 to 4095 texels a side lose that many top
+// levels at creation, a quarter of the memory each. MKW_TEX_QUALITY=half|quarter (the menu's Texture quality) drops
+// 1 or 2 from every re-encoded one (256 texels and up), the larger of the two wins. Only these: their storage is
+// game data uploaded from the CPU and nothing renders into an ASTC texture, so the dropped levels are never written
+// (vk_exec_rt.c and vk_exec_xfer.c skip such writes and log them). The 4096+ ones stay whole: copy sources of the
+// sparse arrays, whose levels must line up (vk_exec_xfer.c).
+static uint32_t tex_quality_drop(const TexVkFormat *f, uint32_t w, uint32_t h, uint32_t levels) {
+    static int auto_drop = -1, menu_drop = -1;
+    if (auto_drop < 0) {
+        const char *e = cfg_get("MKW_TEX_DROP");
+        VkCtx *c = vk_ctx();
+        uint64_t vram = 0;
+        for (uint32_t i = 0; c && i < c->mem_props.memoryHeapCount; i++)
+            if (c->mem_props.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT && c->mem_props.memoryHeaps[i].size > vram)
+                vram = c->mem_props.memoryHeaps[i].size;
+        int discrete = c && c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+        int a = e && *e && strcmp(e, "auto") ? atoi(e) : (int)vk_default_tex_drop(discrete, vram >> 20);
+        const char *q = cfg_value("MKW_TEX_QUALITY");
+        menu_drop = !strcmp(q, "quarter") ? 2 : !strcmp(q, "half") ? 1 : 0;
+        auto_drop = a < 0 ? 0 : a > 2 ? 2 : a;
+        rt_log("vk: ASTC textures re-encoded: %d top level(s) dropped from 1024-4095 texels (MKW_TEX_DROP=%s, %llu MiB "
+               "of VRAM, %s), %d from 256 up (MKW_TEX_QUALITY=%s)", auto_drop, e && *e ? e : "auto",
+               (unsigned long long)(vram >> 20), discrete ? "discrete" : "not discrete", menu_drop, q);
+    }
+    uint32_t side = w > h ? w : h, drop = side >= 1024 && side < 4096 ? (uint32_t)auto_drop : 0;
+    if (!f->astc_bc7 || side >= 4096) return 0;
+    if ((uint32_t)menu_drop > drop) drop = (uint32_t)menu_drop;
+    while (drop && (drop + 1 > levels || ((w < h ? w : h) >> drop) < 32)) drop--;   // a level of 32 texels or more stays
+    return drop;
+}
+
 static VkFormatFeatureFlags features_of(VkFormat f) {
     VkFormatProperties p;
     vkGetPhysicalDeviceFormatProperties(vk_ctx()->phys, f, &p);
@@ -756,6 +788,15 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     uint32_t samples = d->samples > 1 ? (uint32_t)d->samples : 1;
     if (samples > 1) levels = 1;
     uint32_t drop = tex_drop(type, w, h, levels, samples);
+    if (!drop && type == VK_IMAGE_TYPE_2D && samples == 1 && t->mem && !nvn_gpu_only(k->addr) &&
+        !(d->flags & NVN_TEXTURE_FLAGS_SPARSE) && (drop = tex_quality_drop(&f, w, h, levels))) {
+        static volatile int32_t n_qdrop;
+        static volatile int64_t qdrop_texels;   // level 0's texels dropped, for the log
+        __atomic_add_fetch(&qdrop_texels, (int64_t)w * h * layers, __ATOMIC_RELAXED);
+        if (plat_inc32(&n_qdrop) % 256 == 1)
+            rt_log("vk: %d ASTC textures made without their top level(s) (MKW_TEX_DROP, MKW_TEX_QUALITY): %.0f Mtexels "
+                   "of level 0 left out", n_qdrop, qdrop_texels / 1e6);
+    }
     if (drop) w = umax(w >> drop, 1), h = umax(h >> drop, 1), levels -= drop;
     VkFormatFeatureFlags ff = features_of(f.vk);
     VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
