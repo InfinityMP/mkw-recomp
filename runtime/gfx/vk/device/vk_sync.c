@@ -22,6 +22,7 @@
 #include "nvn_api.h"
 #include "prof.h"
 #include "vk.h"
+#include "vk_exec.h"
 #include "vk_gpu_sim.h"
 #include "vk_sync_ts.h"
 #include "platform/platform.h"
@@ -554,11 +555,12 @@ static int early_part(VkCtx *c, VkCommandBuffer *cb, uint64_t *pages) {
     int cand = n;
     n = vk_mem_mirror_early(*cb, pages, n, cur_fence, ops);
     vkEndCommandBuffer(*cb);
-    static uint64_t wp = 1;   // MKW_TRACE_WPAGE (diagnosis): that page's publications, the first 64
+    static uint64_t wp = 1;   // MKW_TRACE_WPAGE (diagnosis): that page's publications, the first 64 (in MKW_PROBE's window)
     static int nwp;
     if (wp == 1) wp = cfg_get("MKW_TRACE_WPAGE") ? strtoull(cfg_get("MKW_TRACE_WPAGE"), NULL, 16) & ~0xfffull : 0;
-    for (int i = 0; wp && i < n; i++)
-        if (pages[i] == wp && nwp++ < 64)
+    uint64_t wpl = wp && (!cfg_get("MKW_PROBE") || seqwatch_probe()) ? wp : 0;   // outside the window: nothing logged
+    for (int i = 0; wpl && i < n; i++)
+        if (pages[i] == wpl && nwp++ < 64)
             rt_log("vk: early part of fence %llu covers %llu ops, part %llu: page %#llx final (%d candidates final by "
                    "the walk)", (unsigned long long)cur_fence, (unsigned long long)ops, (unsigned long long)(part_val + 1),
                    (unsigned long long)pages[i], cand);
@@ -700,6 +702,11 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n) {
     else vk_ts_drop();
     vkEndCommandBuffer(s->cb);
     perf_replay(t0);
+    // MKW_TRACE_WPAGE with MKW_PROBE (diagnosis): each submission's length in ops in the window, so a write's op
+    // position (vk_exec_cb.c wpage_note) reads as early or late in its submission; serial replay (MKW_REPLAY_PAR=0)
+    if (cfg_get("MKW_TRACE_WPAGE") && cfg_get("MKW_PROBE") && seqwatch_probe())
+        rt_log("vk: submission %llu: %llu ops, frame %llu", (unsigned long long)fence,
+               (unsigned long long)vk_exec_op_pos(), (unsigned long long)vk_exec_presented);
     simtrace("re", fence, (uint64_t)recorded, 0);
     cpuctr_tick(CPUCTR_REPLAY);
     if (t0) cpuctr_add(CPUCTR_REPLAY, CPUCTR_WALL, kern_now_ns() - t0);

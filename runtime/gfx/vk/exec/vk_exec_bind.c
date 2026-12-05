@@ -778,10 +778,11 @@ static VkDescriptorSet dc_bind(VkExec *ex, const VkPipeInfo *info, uint32_t s, V
 // MKW_TRACE_BINDS=1 (diagnosis): per draw, its replay position, program and what each binding names in terms stable
 // from one run to the next (a buffer's guest address and range, a texture's game handle and the layout given), so two
 // recording orders of a capture show the first draw that binds something else (grabacion-paralela, the title's fault).
+// With MKW_PROBE, only inside its window: a whole race of every draw's bindings is gigabytes.
 static void trace_binds(const VkExec *ex, const VkPipeInfo *info, const VkDescSlot *d) {
     static int on = -1;
     if (on < 0) on = cfg_get("MKW_TRACE_BINDS") && atoi(cfg_get("MKW_TRACE_BINDS"));
-    if (!on) return;
+    if (!on || (cfg_get("MKW_PROBE") && !seqwatch_probe())) return;
     char b[2048];
     uint64_t ph = 0xcbf29ce484222325ull;   // the NVN-side pipeline state (dynamic state included), stable across runs
     for (size_t i = 0; i < sizeof ex->pipe; i++) ph = (ph ^ ((const uint8_t *)&ex->pipe)[i]) * 0x100000001b3ull;
