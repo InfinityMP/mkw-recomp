@@ -1,4 +1,4 @@
-// MKW_PASS_HAZARDS (default 0; 1, "ab", "census"): no full barrier before a pass that has nothing to do with what was
+// MKW_PASS_HAZARDS (default 1; 0, "ab", "census"): no full barrier before a pass that has nothing to do with what was
 // recorded since the last one. The replay puts one before every pass (715 a frame in a four-player race), besides the
 // game's own; each empties the GPU and its caches. Without any (MKW_PASS_NOBARRIER, a measurement) the GPU took 2.0 ms a
 // frame less there (RX 6700 XT). Left out only when, since the last full barrier, nothing but passes and image clears
@@ -7,6 +7,8 @@
 // against what was rendered without a barrier: at the first that meets (or that stores anywhere), the pass ends and begins again behind the
 // barrier (as a feedback loop does), and the targets are remembered, so the next pass on them gets its barrier at once.
 // Four players, in-run A/B (plain and inverted, RX 6700 XT, RADV): GPU -1.6 ms a frame.
+// On by default since 05/12/2026: GTX 1050 Ti in-run A/B neutral (w60hz: frame -0.14 ±0.18, GPU -0.34 ±0.9 ms, ~22 of
+// ~170 pass barriers a frame left out, no restart) and race4pl replayed with and without identical (70 frames, 0.0000).
 // Images over a physical pool may share memory: any two different ones count as meeting. "census" keeps every barrier
 // and counts what would have happened.
 #include <stdlib.h>
@@ -56,7 +58,7 @@ int ph_mode(void) {   // 0 off, 1 on, 2 in the B blocks, 3 census
     int m = __atomic_load_n(&mode, __ATOMIC_RELAXED);
     if (m < 0) {
         const char *e = cfg_get("MKW_PASS_HAZARDS");
-        m = e && !strcmp(e, "census") ? 3 : rt_knob("PASS_HAZARDS", "0");
+        m = e && !strcmp(e, "census") ? 3 : rt_knob("PASS_HAZARDS", "1");
         if (m) rt_log("vk: no barrier before passes independent of what came before%s (MKW_PASS_HAZARDS)",
                       m == 2 ? " in the B blocks" : m == 3 ? ": counted only" : "");
         __atomic_store_n(&mode, m, __ATOMIC_RELAXED);
