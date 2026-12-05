@@ -143,6 +143,7 @@ static struct {
     int wdraws;           // the walk's draws so far
     int precheck;         // MKW_REPLAY_PAR_PRECHECK (default 1)
     int inpass;           // MKW_REPLAY_PAR_INPASS (default 1): those cuts made
+    int threads_a, threads_now;   // MKW_REPLAY_PAR_THREADS_B: chunk threads in the A blocks, and this job's
     int inpass_one;       // MKW_REPLAY_PAR_INPASS_ONE: a pass cut at the chunk's draws, not twice them (knob)
     // MKW_REPLAY_PAR_PIPE: chunks handed out while the walk goes on (pipe_now: in this submission)
     int pipe, pipe_now;
@@ -239,6 +240,7 @@ static void job_start(void) {
     for (int k = 0; k < MAX_CHUNKS; k++) __atomic_store_n(&P.ready[k], 0, __ATOMIC_RELEASE);
     plat_mutex_lock(&P.lock);
     uint32_t gen = ++P.gen;
+    __atomic_store_n(&P.threads_now, P.threads_a < P.threads && !rt_ab() ? P.threads_a : P.threads, __ATOMIC_RELEASE);
     __atomic_store_n(&P.next, (uint64_t)gen << 32, __ATOMIC_RELEASE);
     P.walking = 1;
     plat_cond_broadcast(&P.work);
@@ -716,7 +718,7 @@ static void worker_main(void *arg) {
             if (m) plat_thread_affinity(NULL, m);
             placed = pg;
         }
-        take_chunks(t, seen);
+        if (t <= __atomic_load_n(&P.threads_now, __ATOMIC_ACQUIRE)) take_chunks(t, seen);
     }
 }
 
@@ -790,7 +792,15 @@ static void setup(void) {
     // order; with no threads it tells which pair of chunks a fault from the recording order lies in.
     for (const char *s = e; s && !P.reverse && *s && P.norder < MAX_CHUNKS; s += strcspn(s, ","), s += *s == ',')
         P.order[P.norder++] = atoi(s);
+    // MKW_REPLAY_PAR_THREADS_B=N (with MKW_AB, a measurement): N chunk threads in the B blocks, the default in the A
+    // blocks; all N are made and placed, the extra ones idle in A.
+    e = cfg_get("MKW_REPLAY_PAR_THREADS_B");
+    P.threads_a = P.threads;
+    if (e && atoi(e) > P.threads) P.threads = atoi(e);
     if (P.threads > MAX_THREADS) P.threads = MAX_THREADS;
+    if (P.threads_a > P.threads) P.threads_a = P.threads;
+    P.threads_now = P.threads;
+    if (P.threads_a < P.threads) rt_log("vk: replay chunks: %d threads in the A blocks, %d in the B blocks (MKW_REPLAY_PAR_THREADS_B)", P.threads_a, P.threads);
     if (P.walk_diag) rt_log("vk: light walk of each submission before its replay (MKW_REPLAY_WALK, a measurement)");
     if (!P.mode) return;
     plat_cond_init(&P.work), plat_cond_init(&P.finished);
