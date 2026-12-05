@@ -421,6 +421,8 @@ static int claim_slot(VkCtx *c, uint64_t fence) {
     return nslots++;
 }
 
+int vk_sync_cb_count(void) { return nslots; }   // command buffers made for submissions, never freed (vk_mem_log.c)
+
 static CmdSlot *take_slot(VkCtx *c, uint64_t fence) {
     cur_slot = claim_slot(c, fence);
     return &slots[cur_slot];

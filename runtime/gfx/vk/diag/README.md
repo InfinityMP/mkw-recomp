@@ -8,6 +8,7 @@ shared readback allocator is destroyed before the Vulkan device. Diagnostic buff
 | File | What it is |
 |---|---|
 | `vk_timeline.c` | `MKW_TRACE_TL=1` (measurement): each frame's submits on a single clock (game, replay, calibrated GPU, fence, waits), one line every 600 frames |
+| `vk_memreport.c` | `MKW_MEM_REPORT=1` (diagnosis): `VK_EXT_device_memory_report`, the driver's own memory live by object type and heap, a `mem: driver report` line per heap next to `mem: vram os` |
 | `vk_dump.c`, `vk_dump_internal.h` | `MKW_DUMP=<frame>`: dumps a frame to PNG (RenderDoc does not capture this back end): passes, draws and dispatches; the header is what the parts share |
 | `vk_dump_img.c` | Part of the dump: formats, copy of each image to a buffer and its PNGs |
 | `vk_dump_buf.c` | Part of the dump: `MKW_DUMP_BUF`, a buffer range after each pass |

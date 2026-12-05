@@ -258,6 +258,12 @@ void vram_log(uint64_t frame) {
            (unsigned long long)os_mib, block_bytes / M, os_mib ? os_mib - block_bytes / M : 0.0,
            (unsigned long long)t.size_n[0], t.size_bytes[0] / M, (unsigned long long)t.size_n[1], t.size_bytes[1] / M,
            (unsigned long long)t.size_n[2], t.size_bytes[2] / M);
+    vk_memreport_log();
+    int64_t dp_made;
+    int dp_spare;
+    vk_exec_cb_pools(&dp_made, &dp_spare);
+    rt_log("mem: replay objects: command buffers for submissions %d, for chunks %d; descriptor pools made %lld (spare %d)",
+           vk_sync_cb_count(), vk_exec_par_cb_count(), (long long)dp_made, dp_spare);
     // VMA by memory type (only those holding blocks), and the textures outside device-local memory: what the host heap's
     // blocks are, against the driver's heap usage above (a 4 GB card: VMA's host heap at 2.3 GB while the driver counted
     // 2.2 GB more in heap 0 than VMA's blocks there, prsA 23/11/2026).

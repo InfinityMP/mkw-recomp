@@ -56,6 +56,11 @@ static PlatMutex spare_lock = PLAT_MUTEX_INIT;
 static VkDescriptorPool spare_pool[SPARE_POOLS];
 static Chunk spare_chunk[SPARE_CHUNKS];
 static int nspare_pool, nspare_chunk;
+static int64_t pools_made;   // descriptor pools created: they are kept (spare or in use) until shutdown
+
+void vk_exec_cb_pools(int64_t *made, int *spare) {
+    *made = __atomic_load_n(&pools_made, __ATOMIC_RELAXED), *spare = __atomic_load_n(&nspare_pool, __ATOMIC_RELAXED);
+}
 
 static void written_one(void *ctx, int i) {
     const CbRes *r = ctx;
@@ -257,7 +262,10 @@ VkDescriptorSet alloc_set(VkExec *ex, VkDescriptorSetLayout layout) {
         plat_mutex_lock(&spare_lock);
         if (nspare_pool) pool = spare_pool[--nspare_pool];
         plat_mutex_unlock(&spare_lock);
-        if (!pool && vkCreateDescriptorPool(c->device, &pi, NULL, &pool) != VK_SUCCESS) rt_fatal("vk: descriptor pool failed");
+        if (!pool) {
+            if (vkCreateDescriptorPool(c->device, &pi, NULL, &pool) != VK_SUCCESS) rt_fatal("vk: descriptor pool failed");
+            plat_inc64(&pools_made);
+        }
         r->pools[r->npools++] = pool;
     }
     rt_fatal("vk: descriptor set allocation failed twice");

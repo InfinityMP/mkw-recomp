@@ -352,6 +352,7 @@ static const CfgRow rows[] = {
     K("LOCALE"),
     K("LOGIC_HZ_TT"),
     K("MEM_AT"),
+    K("MEM_REPORT"),
     K("MENU_TEST"),
     K("MENU_TEST_DIR"),
     K("MENU_TEST_SET"),

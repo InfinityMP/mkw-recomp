@@ -518,6 +518,13 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
     return P.head_now ? 2 : 1;
 }
 
+// Command buffers made for chunks over every thread, never freed (vk_mem_log.c).
+int vk_exec_par_cb_count(void) {
+    int n = 0;
+    for (int t = 0; t <= MAX_THREADS; t++) n += __atomic_load_n(&P.tcb[t].nslot, __ATOMIC_RELAXED);
+    return n;
+}
+
 // A begun command buffer of thread t's pool for the submission of value fence.
 static VkCommandBuffer chunk_cb(int t, uint64_t fence) {
     VkCtx *c = vk_ctx();
