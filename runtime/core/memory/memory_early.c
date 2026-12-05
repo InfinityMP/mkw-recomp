@@ -39,6 +39,7 @@ uint64_t (*mem_fence_done)(void), (*mem_fence_queued)(void);
 static int (*fence_wait)(uint64_t value, uint64_t timeout_ns);
 static int wait_mode;                 // MKW_EARLY_READ=2: an early read of bytes the GPU writes waits for its submit
 static int64_t waits, wait_ns;        // since the last log line
+static int64_t ab_waits[2], ab_wait_ns[2];   // the same per MKW_AB block kind (rt_ab)
 static int64_t range_skips;           // frz_lock: watches released by mem_early_invalidate since the last log line
 // frz_lock: the early reads that would wait, by whether the writer waited for writes the 64-byte piece read: yes, no
 // (not waited for, with MKW_EARLY_READ_RANGE on), unknown (that writer's pieces not reported yet: waited for)
@@ -158,6 +159,8 @@ void mem_early_wait(uint64_t fence) {
     }
     __atomic_add_fetch(&waits, 1, __ATOMIC_RELAXED);
     __atomic_add_fetch(&wait_ns, (int64_t)ns, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&ab_waits[rt_ab() != 0], 1, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&ab_wait_ns[rt_ab() != 0], (int64_t)ns, __ATOMIC_RELAXED);
     // the close criterion: 1 ms; every wait inside a MKW_PROBE window
     if ((ns > 1000000 && __atomic_fetch_add(&nwait_logged, 1, __ATOMIC_RELAXED) < 60) || seqwatch_probe())
         rt_log("mem: early-read wait %.1f ms at frame %llu: page %#llx for fence %llu (GPU at %llu, its newest writer %llu), "
@@ -374,7 +377,11 @@ void mem_early_log(uint64_t frame) {   // every frame
            (unsigned long long)frame, (long long)mem_early_pages, k ? b : ": none", (long long)waits,
            (double)wait_ns / 1e6, (long long)range_skips, (long long)piece_cnt[0], (long long)piece_cnt[1],
            (long long)piece_cnt[2], (long long)piece_cnt[3], ev);
+    if (cfg_get("MKW_AB"))
+        rt_log("mem: early-read waits by MKW_AB block: A %lld, %.1f ms; B %lld, %.1f ms", (long long)ab_waits[0],
+               (double)ab_wait_ns[0] / 1e6, (long long)ab_waits[1], (double)ab_wait_ns[1] / 1e6);
     waits = wait_ns = range_skips = 0;
+    ab_waits[0] = ab_waits[1] = ab_wait_ns[0] = ab_wait_ns[1] = 0;
     memset(piece_cnt, 0, sizeof piece_cnt);
     // The early reads by whether the GPU writes the page (as far as the replay has reported), with the code making them.
     uint32_t wrote = 0, page_only = 0;

@@ -245,6 +245,7 @@ void vk_exec_chunk_begin(VkExec *ex, const VkImage *seen_depth, int nseen);
 void vk_exec_early_begin(uint64_t fence);
 void vk_exec_early_op(const op_hdr *h, uint64_t pos);
 void vk_exec_early_end(void);
+int vk_exec_early_wanted(void);   // MKW_EARLY_PART is on
 void vk_exec_op_pos_set(uint64_t pos);   // a chunk's thread: the position before its first op
 void vk_exec_chunk_end(VkExec *ex);
 // MKW_SEC_DRAWS (vk_exec_sec.c): a chunk's passes recorded in secondaries of N draws (a measurement)

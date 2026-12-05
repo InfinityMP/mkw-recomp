@@ -5,7 +5,9 @@
 // event (nvn_qorder.c) reach the replay as one stream behind OP_QUEUE marks, where a submit's own count does not
 // hold (w60ep4: a cascade page written at op 20 of its submit and at op 1100-1300 of the stream). A range is final when
 // the walk ended, knew every write, and no write after op N, nor any but a draw's or dispatch's, covers it (a copy, a
-// clear or a counter writes back by other ways). Replay thread only: the walk, the parts and their write-backs.
+// clear or a counter writes back by other ways). The parts and their write-backs are the replay thread's; the walk is
+// its own thread's with MKW_EARLY_WALK (vk_exec_par.c early_walk), begun and joined by the replay thread, which reads
+// the list only once done is set (release here, acquire in vk_exec_early_final).
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -52,7 +54,8 @@ void vk_exec_early_begin(uint64_t fence) {
         c_subs = c_walk_ns = c_ops = c_writes = c_final = c_scan = c_final_ns = 0;
     }
     c_writes += (uint64_t)E.n;
-    E.done = 0, E.n = 0, E.fence = fence;
+    __atomic_store_n(&E.done, 0, __ATOMIC_RELEASE);
+    E.n = 0, E.fence = fence;
     if (!E.on) return;
     if (!E.w) E.w = nvn_subw_new(sink, NULL);
     nvn_subw_walk_begin(E.w);
@@ -66,11 +69,13 @@ void vk_exec_early_op(const op_hdr *h, uint64_t pos) {
     if (t0) c_walk_ns += kern_now_ns() - t0, c_ops++;
 }
 
-void vk_exec_early_end(void) { E.done = E.on; }
+void vk_exec_early_end(void) { __atomic_store_n(&E.done, E.on, __ATOMIC_RELEASE); }
+
+int vk_exec_early_wanted(void) { return mem_early_part_on() > 0; }
 
 int vk_exec_early_final(uint64_t fence, uint64_t lo, uint64_t hi, uint64_t ops) {
     c_final++;
-    if (!E.done || fence != E.fence || nvn_subw_walk_unknown(E.w)) return 0;
+    if (!__atomic_load_n(&E.done, __ATOMIC_ACQUIRE) || fence != E.fence || nvn_subw_walk_unknown(E.w)) return 0;
     uint64_t t0 = (rt_trace & RT_TRACE_PERF) ? kern_now_ns() : 0;
     int ok = 1, i = 0;
     for (; i < E.n && ok; i++)

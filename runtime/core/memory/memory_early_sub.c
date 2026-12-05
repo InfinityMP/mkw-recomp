@@ -87,7 +87,7 @@ static uint64_t cand_clock;
 static PlatMutex pc_lock = PLAT_MUTEX_INIT;
 static PlatCond pc_cv = PLAT_COND_INIT;
 static int (*part_wait_fn)(uint64_t value, uint64_t timeout_ns), (*gpu_wait_fn)(uint64_t fence, uint64_t timeout_ns);
-static int64_t pw_n, pw_ns, pw_back;
+static int64_t pw_n[2], pw_ns[2], pw_back[2];   // [rt_ab()]: per MKW_AB block kind
 static int cand_find(uint64_t page);   // pc_lock: part waits, their time, and reads that waited for the whole submission
 
 void mem_early_set_part(int (*part_wait)(uint64_t value, uint64_t timeout_ns), int (*gpu_wait)(uint64_t, uint64_t)) {
@@ -167,12 +167,16 @@ int mem_early_part_wait(uint64_t page, uint64_t fence, uint64_t (*done)(void),
         part_wait_fn(v, 500000000ull);
     }
     plat_mutex_lock(&pc_lock);
-    if (v) pw_n++, pw_ns += (int64_t)(plat_now_ns() - t0);
-    else pw_back++;
-    if (pw_n + pw_back >= 600) {
-        rt_log("mem: early reads that waited for their part %lld, %.2f ms a wait; for the whole submission %lld "
-               "(MKW_EARLY_PART)", (long long)pw_n, pw_n ? pw_ns / 1e6 / (double)pw_n : 0.0, (long long)pw_back);
-        pw_n = pw_ns = pw_back = 0;
+    int b = rt_ab() != 0;
+    if (v) pw_n[b]++, pw_ns[b] += (int64_t)(plat_now_ns() - t0);
+    else pw_back[b]++;
+    if (pw_n[0] + pw_back[0] + pw_n[1] + pw_back[1] >= 600) {
+        for (int k = 0; k < 2; k++)
+            if (pw_n[k] + pw_back[k])
+                rt_log("mem: early reads that waited for their part %lld, %.2f ms a wait; for the whole submission "
+                       "%lld%s (MKW_EARLY_PART)", (long long)pw_n[k], pw_n[k] ? pw_ns[k] / 1e6 / (double)pw_n[k] : 0.0,
+                       (long long)pw_back[k], k ? " (MKW_AB B blocks)" : cfg_get("MKW_AB") ? " (MKW_AB A blocks)" : "");
+        pw_n[0] = pw_n[1] = pw_ns[0] = pw_ns[1] = pw_back[0] = pw_back[1] = 0;
     }
     plat_mutex_unlock(&pc_lock);
     return v != 0;

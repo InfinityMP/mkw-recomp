@@ -564,6 +564,19 @@ static int early_part(VkCtx *c, VkCommandBuffer *cb, uint64_t *pages) {
             rt_log("vk: early part of fence %llu covers %llu ops, part %llu: page %#llx final (%d candidates final by "
                    "the walk)", (unsigned long long)cur_fence, (unsigned long long)ops, (unsigned long long)(part_val + 1),
                    (unsigned long long)pages[i], cand);
+    // MKW_TRACE=perf with MKW_AB: parts that published, and the ops they covered, per block kind (MKW_EARLY_WALK ab:
+    // the early walk should publish at chunk 0's part, ~3 000 ops, against the last, ~36 000)
+    static uint64_t pubs[2], pub_ops[2];
+    if (n && (rt_trace & RT_TRACE_PERF)) {
+        int b = rt_ab() != 0;
+        pubs[b]++, pub_ops[b] += ops;
+        if (pubs[0] + pubs[1] >= 600) {
+            rt_log("perf: early part publications over 600: A %llu at %.0f ops, B %llu at %.0f ops (MKW_EARLY_PART)",
+                   (unsigned long long)pubs[0], pubs[0] ? (double)pub_ops[0] / (double)pubs[0] : 0.0,
+                   (unsigned long long)pubs[1], pubs[1] ? (double)pub_ops[1] / (double)pubs[1] : 0.0);
+            pubs[0] = pubs[1] = pub_ops[0] = pub_ops[1] = 0;
+        }
+    }
     return n;
 }
 

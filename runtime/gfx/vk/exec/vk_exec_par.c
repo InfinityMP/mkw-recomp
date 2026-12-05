@@ -147,6 +147,7 @@ static struct {
     int inpass_one;       // MKW_REPLAY_PAR_INPASS_ONE: a pass cut at the chunk's draws, not twice them (knob)
     // MKW_REPLAY_PAR_PIPE: chunks handed out while the walk goes on (pipe_now: in this submission)
     int pipe, pipe_now;
+    int ew, ew_now;   // MKW_EARLY_WALK
     int avail;            // chunks handed out (the walk is past their end); the others wait for it
     int walking;          // the walk of the job is not done: chunks past avail may still come
     int pre_from;         // tids[] checked ahead up to here
@@ -198,6 +199,58 @@ static int settle(Pos *p, const uint64_t *handles, int n) {
         default: return 1;
         }
     }
+}
+
+// MKW_EARLY_WALK (default 1; "ab"): MKW_EARLY_PART's walk of what the submission writes (vk_exec_early.c) on its own
+// thread, begun with the submission, instead of inside plan. In plan it ended with plan's walk, and every part sent
+// before that (MKW_REPLAY_PAR_PIPE hands chunks out during the walk) could make no page final: the shadow cascades'
+// block, written by dispatches at ops 1 142-1 394 of ~52 000 (chunk 0, ready ~1 ms in), was final only with the last
+// part, plan's walk taking 8-20 ms a frame (wcasc4, GTX 1050 Ti). The writes alone take 0.74 ms a submission.
+// Positions: the op's ordinal in settle's order from the first, as plan's (plan_ops + 1) and vk_exec_op_pos.
+static struct {
+    PlatMutex m;
+    PlatCond cv;
+    const uint64_t *handles;
+    int n, go, busy;
+} EW = {PLAT_MUTEX_INIT, PLAT_COND_INIT, NULL, 0, 0, 0};
+
+static void early_walk(void *u) {
+    (void)u;
+    for (;;) {
+        plat_mutex_lock(&EW.m);
+        while (!EW.go) plat_cond_wait(&EW.cv, &EW.m);
+        EW.go = 0;
+        plat_mutex_unlock(&EW.m);
+        Pos p = {0, 0, nvn_op_first(EW.handles[0]), {0}};
+        uint64_t pos = 0;
+        while (settle(&p, EW.handles, EW.n)) {
+            const op_hdr *h = p.h;
+            p.h = nvn_op_next(h);
+            vk_exec_early_op(h, ++pos);
+        }
+        vk_exec_early_end();
+        plat_mutex_lock(&EW.m);
+        EW.busy = 0;
+        plat_cond_broadcast(&EW.cv);
+        plat_mutex_unlock(&EW.m);
+    }
+}
+
+static void early_walk_start(uint64_t fence, const uint64_t *handles, int n) {
+    static int started;
+    if (!started && !(started = plat_thread_spawn(early_walk, NULL, "mkw-early-walk", 0)))
+        rt_fatal("vk: cannot start the early part's walk thread (MKW_EARLY_WALK=0 runs it in the replay's walk)");
+    vk_exec_early_begin(fence);   // the list emptied here, on the replay thread, before the thread fills it
+    plat_mutex_lock(&EW.m);
+    EW.handles = handles, EW.n = n, EW.go = 1, EW.busy = 1;
+    plat_cond_broadcast(&EW.cv);
+    plat_mutex_unlock(&EW.m);
+}
+
+static void early_walk_join(void) {   // before the submission's records may be reused
+    plat_mutex_lock(&EW.m);
+    while (EW.busy) plat_cond_wait(&EW.cv, &EW.m);
+    plat_mutex_unlock(&EW.m);
 }
 
 static void tid_note(const uint64_t *h, int n) {
@@ -388,7 +441,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
     *w = *ex0;
     P.nch = P.nupd = P.ncond = P.cplan.n = 0;
     P.plan_ops = 0;
-    vk_exec_early_begin(ex0->fence);   // MKW_EARLY_PART: what the submission writes, by position
+    if (!P.ew_now) vk_exec_early_begin(ex0->fence);   // MKW_EARLY_PART: what the submission writes, by position
     P.ndimg = P.dimg_over = 0, P.wdimg = P.dc_img = VK_NULL_HANDLE, P.wdlayers = P.dc_left = 0;
     P.wq.n = 0, P.wq.cur = 0;   // as the serial replay's, per submission (vk_exec_record)
     if (!P.pipe_now) P.ntid = P.pre_from = 0;   // (with it, prescan noted and checked them all)
@@ -403,7 +456,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
         const void *a = nvn_op_payload(h);
         Pos at = p;   // the op itself: a cut before it starts the next chunk there
         p.h = nvn_op_next(h);
-        vk_exec_early_op(h, P.plan_ops + 1);   // its replay position (vk_exec_op_pos)
+        if (!P.ew_now) vk_exec_early_op(h, P.plan_ops + 1);   // its replay position (vk_exec_op_pos)
         if (P.head_now && head_stop(h, a)) {
             if (!head_end(&at, w, draws)) return 0;
             in_chunk = 0;
@@ -763,6 +816,7 @@ static void setup(void) {
     // MKW_REPLAY_PAR_PIPE (default 1; "ab"; 0: the walk in full first, as before 16/11/2026): each chunk handed out
     // to the threads, and sent when ready, as soon as the walk is past its end (publish).
     P.pipe = rt_knob("REPLAY_PAR_PIPE", "1");
+    P.ew = rt_knob("EARLY_WALK", "1");   // (early_walk)
     // draws of the serial head (with PIPE and threads); 0: none; "ab[:N]": N in the A blocks, none in the B blocks
     e = cfg_get("MKW_REPLAY_PAR_HEAD");
     P.head_ab = e && !strncmp(e, "ab", 2);
@@ -873,8 +927,7 @@ static void send_ready(int wait) {
     }
 }
 
-int vk_exec_par(VkExec *ex, const uint64_t *handles, int n, int diag) {
-    if (!P.subs++) setup();
+static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     if (P.walk_diag && !P.mode) {   // the walk alone
         P.pipe_now = 0;
         uint64_t t0 = kern_now_ns();
@@ -895,6 +948,7 @@ int vk_exec_par(VkExec *ex, const uint64_t *handles, int n, int diag) {
     // last pass), which chunks recorded out of order on other threads would mix up: serial while it is on.
     if (vk_tmp_in_order()) return P.n_serial[WHY_TEMPORAL]++, 0;
     uint64_t t0 = kern_now_ns();
+    if ((P.ew_now = RT_KNOB_ON(P.ew) && vk_exec_early_wanted())) early_walk_start(ex->fence, handles, n);
     P.handles = handles, P.n = n, P.fence = ex->fence, P.ex = ex, P.sent = 0, P.avail = 0, P.qleft = 0;
     vk_exec_written_share(ex);   // before the head: the chunk threads and this one note at the same fence
     // MKW_REPLAY_PAR_PIPE: chunks handed out from the walk (publish) once prescan rules out an op it could not leave;
@@ -935,7 +989,7 @@ int vk_exec_par(VkExec *ex, const uint64_t *handles, int n, int diag) {
     plat_mutex_lock(&P.lock);   // the walk is done: every chunk handed out
     __atomic_store_n(&P.avail, P.nch, __ATOMIC_RELEASE);
     P.walking = 0;
-    vk_exec_early_end();
+    if (!P.ew_now) vk_exec_early_end();
     plat_cond_broadcast(&P.work);
     plat_mutex_unlock(&P.lock);
     uint64_t t1 = kern_now_ns();
@@ -962,6 +1016,14 @@ int vk_exec_par(VkExec *ex, const uint64_t *handles, int n, int diag) {
     P.n_par++, P.n_chunks += (uint64_t)P.nch, P.n_draws += (uint64_t)P.plan_draws, P.walk_ns += t1 - t0, P.rec_ns += t2 - t1;
     if (t2 - t1 > P.max_rec_ns) P.max_rec_ns = t2 - t1;
     return 1;
+}
+
+int vk_exec_par(VkExec *ex, const uint64_t *handles, int n, int diag) {
+    if (!P.subs++) setup();
+    P.ew_now = 0;
+    int r = par_run(ex, handles, n, diag);
+    if (P.ew_now) early_walk_join();
+    return r;
 }
 
 void vk_exec_par_log(void) {
