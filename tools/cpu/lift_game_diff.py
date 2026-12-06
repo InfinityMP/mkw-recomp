@@ -43,8 +43,10 @@ from unicorn.unicorn_const import UC_ARCH_ARM64, UC_MODE_ARM
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "recomp"))
+sys.path.insert(0, str(ROOT / "tools/cpu"))
 
 from lifter import Lifter, Unsupported  # noqa: E402
+from memop import mem_regs, shape  # noqa: E402
 from nso import Nso  # noqa: E402
 
 DEFAULT_EXEFS = Path(os.environ.get("MKW_GAME", "game")) / "exefs"
@@ -60,14 +62,16 @@ VREG = [getattr(uca, f"UC_ARM64_REG_V{i}") for i in range(32)]
 SYSTEM = re.compile(r"^(mrs|msr|sys|sysl|dc|ic|tlbi|at|hint|nop|yield|wfe|wfi|sev|sevl|isb|dsb|dmb|clrex|svc|hvc|smc|"
                     r"brk|hlt|udf|bti|pac|aut|xpac|paci|auti|esb|psb|csdb|ld[a]?xr|st[l]?xr|ldaxp|ldxp|stl?xp|"
                     r"prfm|prfum|cfinv|axflag|xaflag|setf)")  # fmt: skip
-REG_TOKEN = re.compile(r"\b(?:[xwvqdshbz]\d{1,2}|[xw]zr|sp|wsp)\b")
-NUM_TOKEN = re.compile(r"#?-?(?:0x[0-9a-f]+|\d+(?:\.\d+)?(?:e[+-]?\d+)?)\b")
 
 HARNESS = """
 #include <setjmp.h>
 #include <signal.h>
 #include "cpu.h"
 #include "simd.h"
+/* The page marks table (RT_MARKS_BASE) is not mapped here: without this every store faulted (page marks, f435b690);
+   tests/cpu/test_lift_marks.py checks the marks. */
+#undef RT_MARK
+#define RT_MARK(a) ((void)(a))
 _Alignas(4096) uint8_t lift_mem[%d];
 size_t cpu_size(void) { return sizeof(Cpu); }
 %s
@@ -87,12 +91,6 @@ int run_case(int k, Cpu *c) {
     return faulted;
 }
 """
-
-
-def shape(text: str) -> str:
-    """The disassembly with registers and numbers abstracted: one key per form of an instruction."""
-    return NUM_TOKEN.sub("#", REG_TOKEN.sub(lambda m: m.group(0)[0] if m.group(0)[0] in "xwvqdshbz" else m.group(0),
-                                           text))  # fmt: skip
 
 
 def words_of(exefs: Path, modules: list[str]) -> list[int]:
@@ -179,26 +177,6 @@ def rand_v(rng: random.Random) -> int:
         return int.from_bytes(b"".join(struct.pack("<d", rng.choice(NICE_F64)) for _ in range(2)), "little")
     # moderate floats: what transforms carry
     return int.from_bytes(b"".join(struct.pack("<f", rng.uniform(-1e4, 1e4)) for _ in range(4)), "little")
-
-
-_CS = None
-
-
-def mem_regs(w: int) -> tuple[int | None, int | None]:
-    """(base, index) register numbers of the memory operand (31 = SP for a base), or None."""
-    global _CS
-    if _CS is None:
-        _CS = Cs(CS_ARCH_ARM64, CS_MODE_ARM)
-        _CS.detail = True
-    ins = next(_CS.disasm(w.to_bytes(4, "little"), CODE))
-    for o in ins.operands:
-        if o.type == ARM64_OP_MEM:
-            name = lambda r: ins.reg_name(r) if r else None  # noqa: E731
-            b, i = name(o.mem.base), name(o.mem.index)
-            alias = {"sp": 31, "wsp": 31, "fp": 29, "lr": 30, "x29": 29, "x30": 30}  # capstone's names for x29/x30
-            num = lambda n: None if n is None else alias[n] if n in alias else int(n[1:]) if n[1:].isdigit() else None  # noqa: E731
-            return num(b), num(i)
-    return None, None
 
 
 def run_one(lib: ctypes.CDLL, k: int, w: int, rng: random.Random) -> list[str]:
