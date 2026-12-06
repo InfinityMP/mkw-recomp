@@ -6,13 +6,11 @@ goes on to thaw_fault, which retries it, but a read has no hook after this one (
 crash handler. lazy_fault is cut out of memory.c and built alone with the page state scripted.
 """
 
-import shutil
-import subprocess
 from pathlib import Path
 
-import pytest
+import srccut
 
-SOURCE = Path(__file__).resolve().parents[2] / "runtime/core/memory/memory.c"
+SOURCE = srccut.ROOT / "runtime/core/memory/memory.c"
 
 HARNESS = r"""
 #include <stdint.h>
@@ -67,16 +65,7 @@ int main(void) {
 
 
 def test_lazy_fault_on_each_page_state(tmp_path: Path) -> None:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
-    source = SOURCE.read_text(encoding="utf-8")
-    start = source.index("static int lazy_fault(")
-    end = source.index("\n}\n", start) + len("\n}\n")
-    (tmp_path / "lazy_fault.inc").write_text(source[start:end], encoding="utf-8")
-    harness = tmp_path / "main.c"
-    harness.write_text(HARNESS, encoding="utf-8")
-    executable = tmp_path / "lazy_fault.exe"
-    subprocess.run([cc, "-std=c11", "-Wall", "-Werror", str(harness), "-o", str(executable)], check=True, timeout=30)
-    result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
+    cut = srccut.function(SOURCE, "static int lazy_fault(")
+    exe = srccut.build(tmp_path, HARNESS, {"lazy_fault.inc": cut}, "lazy_fault", ("-std=c11", "-Wall", "-Werror"))
+    result = srccut.run(exe)
     assert result.returncode == 0, result.stdout + result.stderr

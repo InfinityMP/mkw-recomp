@@ -5,13 +5,12 @@ without the game or a GPU.
 Usage: uv run pytest tests/runtime/test_cfg_bool.py
 """
 
-import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
+import srccut
 
-SOURCE = Path(__file__).resolve().parents[2] / "runtime/core/base/cfg.c"
+SOURCE = srccut.ROOT / "runtime/core/base/cfg.c"
 HARNESS = r"""
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,17 +41,9 @@ int main(int argc, char **argv) {
 
 @pytest.fixture(scope="module")
 def probe(tmp_path_factory: pytest.TempPathFactory):
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
     tmp = tmp_path_factory.mktemp("cfg_bool")
-    source = SOURCE.read_text(encoding="utf-8")
-    start = source.index("int cfg_bool(const char *name) {")
-    end = source.index("\n}", start) + len("\n}")
-    (tmp / "boolean.inc").write_text(source[start:end], encoding="utf-8")
-    (tmp / "main.c").write_text(HARNESS, encoding="utf-8")
-    exe = tmp / "cfg_bool.exe"
-    subprocess.run([cc, "-std=gnu11", str(tmp / "main.c"), "-I", str(tmp), "-o", str(exe)], check=True, timeout=60)
+    cut = srccut.function(SOURCE, "int cfg_bool(const char *name) {")
+    exe = srccut.build(tmp, HARNESS, {"boolean.inc": cut}, "cfg_bool")
 
     def run(value: str, default: str | None = "0") -> int:
         args = [str(exe), value, *([default] if default is not None else [])]

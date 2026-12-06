@@ -1,0 +1,28 @@
+"""tests/runtime/srccut.py cuts whole definitions: braces inside strings, characters and comments do not end them."""
+
+from pathlib import Path
+
+import srccut
+
+C = r"""int before(void) { return 0; }
+static int f(int x) {
+    const char *s = "}{\"}"; /* } */ char c = '}'; // }
+    if (x) { return s[0] + c; }
+    return 1;
+}
+int after(void) { return 2; }
+// ---- end
+"""
+
+
+def test_function_ends_at_its_own_brace(tmp_path: Path) -> None:
+    src = tmp_path / "a.c"
+    src.write_text(C)
+    cut = srccut.function(src, "static int f(")
+    assert cut.startswith("static int f(") and cut.rstrip().endswith("return 1;\n}") and "after" not in cut
+
+
+def test_between_starts_at_the_line(tmp_path: Path) -> None:
+    src = tmp_path / "a.c"
+    src.write_text(C)
+    assert srccut.between(src, "int f(", "// ---- end").startswith("static int f(")

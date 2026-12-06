@@ -4,6 +4,8 @@ Pieces of `runtime/` built alone: audio, controllers, memory caps, settings and 
 
 | File | What it checks |
 |---|---|
+| `srccut.py` | Not a test: the helper to cut a function or section out of its real source (`function`, `between`, brace-matched past strings and comments), build it with a harness (`build`) and run it. New cut-out tests use it; `test_lazy_fault.py` and `test_cfg_bool.py` are the examples. A test names its source by repo path: `tools/runner/need.py` runs it before a game run when that file changed |
+| `test_srccut.py` | `srccut.py` cuts whole definitions: braces in strings, characters and comments do not end them; a section starts at its line |
 | `test_ui_text.py` | The menu's text catalogs (`i18n/`): the English template has every id of `ui_text.h`, each `.po` is up to date with it, and each translation keeps the English's printf conversions in order (a swapped `%s`/`%d` would make printf read the wrong argument) |
 | `test_switch2.py` | The Switch 2 controllers' Bluetooth LE protocol (`runtime/input/switch2_proto.h`): mkw-neo's test (`t_switch2.c`, reports recorded from real Joy-Con 2s) built against our copy |
 | `test_cfg.py` | `cfg.c` keeps one table: every key once, one row per line, the key-only rows in order (a key missing from the list made the menu's `HDR` setting drop as unknown, #168) |
