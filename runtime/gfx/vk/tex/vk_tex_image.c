@@ -195,11 +195,15 @@ static int list_storage(void) {
     return on;
 }
 
+// MKW_VK_FORMAT_LIST (default: integrated GPUs and every AMD GPU): render targets list their view formats. RADV keeps
+// an image with MUTABLE_FORMAT and no list of formats without DCC before GFX11 (Mesa radv_image.c
+// radv_are_formats_dcc_compatible, read 06/12/2026), so a discrete RX 5000/6000 rendered its targets uncompressed.
 static int format_list_on(void) {
     static int on = -1;
     if (on < 0) {
         const char *e = cfg_get("MKW_VK_FORMAT_LIST");
-        on = e && *e ? atoi(e) != 0 : vk_ctx()->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
+        const VkPhysicalDeviceProperties *p = &vk_ctx()->props;
+        on = e && *e ? atoi(e) != 0 : p->deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU || p->vendorID == 0x1002;
         rt_log("vk: render targets list their view formats (DCC): %s", on ? "on" : "off");
     }
     return on;
