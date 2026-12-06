@@ -18,7 +18,7 @@ from pathlib import Path
 import ctl, report
 from paths import ROOT, Run
 
-import abstat
+import abcut
 import expect
 
 MIN_AVAIL = 8500   # MB: below it the system OOM killed runs and the desktop (integrated GPU, 07/11/2026)
@@ -252,9 +252,7 @@ def make_plan(name: str, kind: str, seconds: int | None, env: dict[str, str] | N
                 target_ms=float(target) if target else None)
 
 
-# The stop's least pairs (MKW_AB_MIN_PAIRS): the 95 % interval stands on the pairs' spread, and from three pairs that
-# spread is a guess (gpab1, 25/11/2026: stopped at 3 pairs ±0.53 ms, 6 s into a race whose first 17 s were its intro)
-STOP_MIN_PAIRS = 10
+STOP_MIN_PAIRS = abcut.MIN_PAIRS   # MKW_AB_MIN_PAIRS's default
 
 
 def ab_stop(plan: Plan, done: threading.Event, every: float = 5.0) -> None:
@@ -264,21 +262,8 @@ def ab_stop(plan: Plan, done: threading.Event, every: float = 5.0) -> None:
     least = int(plan.env.get("MKW_AB_MIN_PAIRS") or STOP_MIN_PAIRS)
     e = expect.parse(plan.env.get("MKW_RUN_WHY"))
     while not done.wait(every):
-        if not plan.run.frames.exists():
-            continue
-        v, _ = abstat.analyse([plan.run.frames], plan.settle, plan.target_ms, metric)
-        diffs = abstat.pair_diffs(abstat.blocks(abstat.read_rows(plan.run.frames), plan.settle, metric))
-        if e and len(diffs) >= least and (d := expect.decided(e, diffs)):
-            plan.stop_note.append(f"expect={e.text()} decided on {metric}: {d[0]} at {len(diffs)} pairs"
-                                  f" (B - A {d[1]:+.2f} ±{d[2]:.2f}, always-valid 95 %)")
-            try:
-                ctl.send(plan.run, ["exit"], timeout=5)
-            except ctl.NotRunning:
-                pass
-            return
-        if v.half_ms is not None and plan.target_ms and v.half_ms <= plan.target_ms and v.pairs >= least:
-            plan.stop_note.append(f"MKW_AB_TARGET {plan.target_ms} ms on {metric} reached at {v.pairs} pairs"
-                                  f" (±{v.half_ms:.2f})")
+        if r := abcut.stop_reason(plan.run.frames, plan.settle, plan.target_ms, metric, least, e):
+            plan.stop_note.append(r)
             try:
                 ctl.send(plan.run, ["exit"], timeout=5)
             except ctl.NotRunning:
