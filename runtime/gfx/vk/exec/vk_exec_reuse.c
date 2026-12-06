@@ -253,6 +253,7 @@ static uint64_t draw_key(const VkExec *ex, uint32_t op, const void *payload, siz
     // only matters while drawing is disabled, and then nothing is reused (active).
     h = mix(mix(h, (uint64_t)ex->in_pass | (uint64_t)ex->fbl_mask << 8 | (uint64_t)fb_key(ex) << 32), (uint64_t)ex->nfbl);
     h = hbytes(h, ex->fbl_img, sizeof ex->fbl_img[0] * (size_t)ex->nfbl);
+    h = mix(h, (uint64_t)(uintptr_t)ex->dopt_img);   // a draw sampling it restarts the pass (feedback_prepare)
     h = mix(h, (uint64_t)vk_exec_oq_state());
     return hbytes(h, payload, bytes) | 1;
 }
@@ -273,7 +274,8 @@ static void key_parts(const VkExec *ex, uint64_t p[WHY_N]) {
     p[6] = hbytes(0, ps.blend, sizeof ps.blend);
     p[7] = hbytes(0, &ps.color, offsetof(VkPipeState, vattr) - offsetof(VkPipeState, color));
     p[8] = hbytes(0, ex->pipe.vattr, sizeof ex->pipe.vattr + sizeof ex->pipe.vstream);
-    p[9] = (uint64_t)ex->in_pass | (uint64_t)ex->fbl_mask << 8 | (uint64_t)fb_key(ex) << 32 | (uint64_t)ex->nfbl << 48;
+    p[9] = (uint64_t)ex->in_pass | (uint64_t)ex->fbl_mask << 8 | (uint64_t)fb_key(ex) << 32 | (uint64_t)ex->nfbl << 48 |
+           (uint64_t)!!ex->dopt_img << 63;
     p[10] = (uint64_t)vk_exec_oq_state();
     p[11] = (uint64_t)(uint32_t)ex->prog_stages;
 }

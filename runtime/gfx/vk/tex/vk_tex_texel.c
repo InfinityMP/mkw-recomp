@@ -390,8 +390,30 @@ void vk_write_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r, co
 
 // A storage image may be written by the shaders of the submission being recorded (texture lock held, vk_exec_bind.c
 // tex_info). Its storage is not marked GPU-owned: only the write fence for ReadTexels.
+// Storage census: images get STORAGE usage whenever their format allows it (vk_tex_image.c), and a driver may then keep
+// a render target uncompressed (RADV: no DCC). Which images the game ever binds as storage, against the render targets
+// made with that usage, says how many could go without it.
+volatile int32_t vk_tex_storage_rt_made;
+static int32_t st_bound_n, st_bound_rt;
+
+void vk_texture_storage_census_log(void) {
+    if (st_bound_n || vk_tex_storage_rt_made)
+        rt_log("vk: storage census: %d images bound as storage, %d of them render targets; %d render targets made with "
+               "storage usage", st_bound_n, st_bound_rt, vk_tex_storage_rt_made);
+}
+
 void vk_texture_storage_bound_locked(const VkTexImage *img) {
     Tex *e = (Tex *)img;   // pub is the first member
+    if (!e->st_bound) {   // under the texture lock
+        e->st_bound = 1;
+        int rt = (img->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) != 0;
+        int32_t n = ++st_bound_n;
+        st_bound_rt += rt;
+        if (n <= 16 || !(n & (n - 1)))
+            rt_log("vk: storage census: %ux%ux%u VkFormat %d usage %#x bound as storage (%d images so far, %d of them "
+                   "render targets; %d render targets made with storage usage)", img->width, img->height, img->depth,
+                   (int)img->format, (unsigned)img->usage, n, st_bound_rt, vk_tex_storage_rt_made);
+    }
     uint64_t f = vk_exec_recording_fence();
     if (f > e->wr_fence) e->wr_fence = f;
 }

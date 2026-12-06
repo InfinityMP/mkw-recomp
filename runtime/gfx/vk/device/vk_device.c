@@ -345,6 +345,7 @@ typedef struct {
     VkPhysicalDeviceDynamicRenderingUnusedAttachmentsFeaturesEXT unused;
     VkPhysicalDeviceFragmentShaderInterlockFeaturesEXT fsi;
     VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT gpl;
+    VkPhysicalDeviceUnifiedImageLayoutsFeaturesKHR unified;
     VkPhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT fbl;
     VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR lr;
     VkPhysicalDeviceMapMemoryPlacedFeaturesEXT placed;
@@ -427,6 +428,9 @@ static int create_device(void) {
     // Ryujinx's SPIR-V declares fragment shader interlock whenever the host reports it (vk_pipeline.c spirv_fixup).
     OPTIONAL_EXT(has_fragment_shader_interlock, VK_EXT_FRAGMENT_SHADER_INTERLOCK_EXTENSION_NAME, fsi,
                  VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADER_INTERLOCK_FEATURES_EXT);
+    // GENERAL as efficient as the other layouts: then depth targets stay in it (VkCtx.depth_layout)
+    OPTIONAL_EXT(has_unified_layouts, VK_KHR_UNIFIED_IMAGE_LAYOUTS_EXTENSION_NAME, unified,
+                 VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_UNIFIED_IMAGE_LAYOUTS_FEATURES_KHR);
     // Feedback loops (vk.h VkCtx.feedback): the layout, and barriers inside dynamic rendering
     int has_fbl = 0, has_lr = 0;
     if (has_ext(ep, ne, VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME) &&
@@ -601,6 +605,18 @@ static int create_device(void) {
                g_vk.feedback == VK_FEEDBACK_LAYOUT ? "feedback layout + by-region barrier"
                : g_vk.feedback == VK_FEEDBACK_RESTART ? "pass restart + full barrier" : "off (MKW_FEEDBACK=0)",
                has_fbl && c->fbl.attachmentFeedbackLoopLayout, has_lr && c->lr.dynamicRenderingLocalRead);
+    }
+    if (g_vk.has_unified_layouts && !c->unified.unifiedImageLayouts) g_vk.has_unified_layouts = 0;
+    {
+        const char *e = cfg_get("MKW_DEPTH_LAYOUT");
+        int automatic = !e || !*e || !strcmp(e, "auto");
+        g_vk.depth_layout = g_vk.feedback == VK_FEEDBACK_OFF ? 0
+                          : automatic ? !g_vk.has_unified_layouts : rt_knob("DEPTH_LAYOUT", "auto");
+        static const char *const how[] = {"GENERAL", "DEPTH_STENCIL_ATTACHMENT_OPTIMAL while their passes last",
+                                          "optimal in the B blocks", "optimal in the A blocks"};
+        rt_log("vk: depth targets in %s (MKW_DEPTH_LAYOUT=%s; unified image layouts %d, feedback loops %s)",
+               how[g_vk.depth_layout], automatic ? "auto" : e, g_vk.has_unified_layouts,
+               g_vk.feedback == VK_FEEDBACK_OFF ? "off" : "on");
     }
 
     float prio = 1.0f, prios[2] = {1.0f, 1.0f}, clk_prio = 0.0f;

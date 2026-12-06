@@ -81,7 +81,8 @@ typedef struct VkCtx {
         has_dma_buf,                        // VK_EXT_external_memory_dma_buf: zero-copy pools (MKW_UDMABUF, Linux)
         has_placed,                         // VK_EXT_map_memory_placed with unmap-reserve: pools as driver memory
         has_colorspace,                     // VK_EXT_swapchain_colorspace (instance): HDR10 swapchains (gfx_hdr.c)
-        has_hdr_metadata;                   // VK_EXT_hdr_metadata: the HDR10 swapchain's mastering metadata
+        has_hdr_metadata,                   // VK_EXT_hdr_metadata: the HDR10 swapchain's mastering metadata
+        has_unified_layouts;                // VK_KHR_unified_image_layouts: GENERAL as fast as the optimal layouts
                                             // mapped at their guest address (vk_memory.c placed_pool)
     // Feedback loops (maxwell.md 1.9, vk_exec_draw.c feedback_prepare): a draw samples a target of its open pass that
     // an earlier draw of the pass wrote. MKW_FEEDBACK=0: VK_FEEDBACK_OFF (sampled in GENERAL without a barrier, the
@@ -89,6 +90,12 @@ typedef struct VkCtx {
     // (attachable images get feedback usage, a by-region barrier inside the pass); else (or MKW_FEEDBACK=restart)
     // VK_FEEDBACK_RESTART (the pass ends and restarts behind the full barrier).
     int feedback;                           // VK_FEEDBACK_*
+    // Depth targets in DEPTH_STENCIL_ATTACHMENT_OPTIMAL while consecutive passes attach them, GENERAL again at the next
+    // barrier or pass without them (vk_exec.c vk_exec_pass_begin): GENERAL keeps the compression of depth off on some
+    // drivers (Longshot 20bedc6d: AMD Windows, -8.5 to -12.8 % of a pass's GPU time). MKW_DEPTH_LAYOUT: auto (default)
+    // on unless the driver has VK_KHR_unified_image_layouts or feedback loops are off (their scan sees a draw sampling
+    // the depth of its pass); 0, 1, ab, ba as rt_knob.
+    int depth_layout;
     uint32_t min_imported_host_alignment;   // VK_EXT_external_memory_host
     int has_occupancy;
     int has_present_wait;                   // VK_KHR_present_wait (gfx_present.c: the display's vblank phase)                      // VK_NV_compute_occupancy_priority (frame generation's compute)
@@ -592,6 +599,8 @@ typedef struct {
                                    // copies, uploads and render targets of a dropped level are skipped
     uint8_t fb_learned;            // a draw sampled it while it was a written attachment of the open pass: its passes
                                    // attach it in ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT (vk_exec.c vk_exec_pass_begin)
+    uint8_t depth_sampled;         // a draw sampled it while its pass had it as depth in the optimal layout: its
+                                   // passes attach it in GENERAL from then on (VkCtx.depth_layout)
 } VkTexImage;
 // ASTC kept as RGBA8 copied into a BC7 image: decodes the source's blocks into dst (vk_texture.c); 0 when it cannot
 int vk_texture_astc_copy(const tex_t *src, uint32_t level, uint32_t layer, uint32_t layers, uint32_t x, uint32_t y,
@@ -675,6 +684,7 @@ int vk_mem_phys_load(uint64_t addr, const void *p, uint64_t n);
 uint64_t vk_sparse_dump(void (*emit)(const void *key, uint32_t klen, const void *p, uint64_t n, void *ctx), void *ctx);
 void vk_sparse_load(const void *key, uint32_t klen, const void *p, uint64_t n);
 void vk_texture_storage_bound_locked(const VkTexImage *img);   // bound as a storage image in the recording submission
+void vk_texture_storage_census_log(void);   // how many images were ever bound as storage, against those made with it
 uint64_t vk_texture_last_write(const tex_t *t);    // timeline value of the newest submission recorded to write it; 0: none
 size_t vk_texture_texel_span(const tex_t *t, const view_t *v, const NVNcopyRegion *r, uint64_t row, uint64_t img);   // bytes ReadTexels spans; 0 for a bad region
 int vk_texture_small_dirty(void);                   // a small or pitch mirrored target holds GPU texels its storage lacks

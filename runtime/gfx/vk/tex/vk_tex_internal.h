@@ -47,6 +47,7 @@ typedef struct Tex {
     uint64_t shash;               // XXH3 of the storage at the last upload (same_storage: no write watch)
     uint32_t shash_epoch;         // submit_epoch of the last hash check
     uint8_t sparse;               // a Vulkan sparse image whose tiles follow the game's MapVirtual (vk_sparse.c)
+    uint8_t st_bound;             // bound as a storage image at least once (vk_texture_storage_bound_locked's census)
     VkSparseTail sparse_tail;      // privately backed small mips; zeroed at image initialization, without touching shared tiles
     uint64_t use;                 // MKW_GPU_GUARD: newest submission part that looked it up (vk_guard_note)
     uint8_t pf;                   // made by vk_tex_prefetch.c and not looked up by a draw yet
@@ -55,6 +56,7 @@ typedef struct Tex {
     VkTexImage dtwin;             // vk_tex_twin.c: its D32_SFLOAT copy for depth-compare sampling (image NULL: none)
     VmaAllocation dtwin_alloc;
 } Tex;
+extern volatile int32_t vk_tex_storage_rt_made;   // render targets created with STORAGE usage (vk_tex_image.c)
 
 // A slot keeps what vk_texture_by_id resolved for it, so a draw binding skips the key lookup and the address chain: the
 // entry (ce), valid while the generation of its address (agen) is still cgen, the view and has_view handed out with it,

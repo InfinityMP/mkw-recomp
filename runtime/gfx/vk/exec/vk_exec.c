@@ -2,7 +2,8 @@
 // one submission into its command buffer, keeps render targets and fixed-function state, opens and closes dynamic
 // rendering passes and records clears and barriers. Draws, binds and dispatches go to vk_exec_op_draw
 // (vk_exec_ops.c); copies, counters, events and conditional rendering to vk_exec_op_xfer (vk_exec_xfer.c). Images
-// stay in VK_IMAGE_LAYOUT_GENERAL (vk_texture.c); full memory barriers order passes, clears and whatever those two
+// stay in VK_IMAGE_LAYOUT_GENERAL (vk_texture.c) outside their passes (inside: the feedback layout, or the depth target
+// in DEPTH_STENCIL_ATTACHMENT_OPTIMAL, barrier_to); full memory barriers order passes, clears and whatever those two
 // record between them.
 //
 // The op loop (END / BEGIN / JUMP / CALL, which ops are pure state, the state defaults, render targets kept until they
@@ -128,7 +129,7 @@ uint64_t vk_exec_presented;
 void vk_exec_frame_log(const tex_t *p, uint64_t frame) {
     vk_exec_presented = frame;
     vk_mem_lost_log(frame);
-    if (frame % 600 == 0) ph_log();
+    if (frame % 600 == 0) ph_log(), vk_texture_storage_census_log();
     if (!(rt_trace & RT_TRACE_GFX)) return;
     VkExecFrame *f = &vk_exec_frame_all;
     int hit = 0;
@@ -141,7 +142,8 @@ void vk_exec_frame_log(const tex_t *p, uint64_t frame) {
                                   fw[i].h, fw[i].fmt, fw[i].n);
     }
     rt_log("frame %llu: submits %llu passes %llu draws %llu/%llu clears %llu copies %llu dispatches %llu; present %p "
-           "%ux%u/%#x written %d; feedback draws %llu barriers %llu restarts %llu layouts %llu; skips off %llu scissor %llu "
+           "%ux%u/%#x written %d; feedback draws %llu barriers %llu restarts %llu layouts %llu; depth optimal passes %llu "
+           "restarts %llu; skips off %llu scissor %llu "
            "program %llu no-vs %llu shader-missing %llu pipe-wait %llu pipe-failed %llu mesh %llu; CPU-built indices: "
            "byte %llu quads %llu line loops %llu, %llu bytes; block-linear texel boxes %llu bytes; targets%s",
            (unsigned long long)frame, (unsigned long long)f->submits,
@@ -149,7 +151,8 @@ void vk_exec_frame_log(const tex_t *p, uint64_t frame) {
            (unsigned long long)f->clears, (unsigned long long)f->copies, (unsigned long long)f->dispatches,
            p ? (const void *)p->mem : NULL, p ? p->d.width : 0, p ? p->d.height : 0, p ? (uint32_t)p->d.format : 0,
            hit, (unsigned long long)f->fb_draws, (unsigned long long)f->fb_barriers, (unsigned long long)f->fb_restarts,
-           (unsigned long long)f->fb_layouts, (unsigned long long)f->skip[0], (unsigned long long)f->skip[1],
+           (unsigned long long)f->fb_layouts, (unsigned long long)f->dopt_passes, (unsigned long long)f->dopt_restarts,
+           (unsigned long long)f->skip[0], (unsigned long long)f->skip[1],
            (unsigned long long)f->skip[2], (unsigned long long)f->skip[3], (unsigned long long)f->skip[4],
            (unsigned long long)f->skip[5], (unsigned long long)f->skip[6], (unsigned long long)f->skip[7],
            (unsigned long long)f->cpu_idx[0], (unsigned long long)f->cpu_idx[1], (unsigned long long)f->cpu_idx[2],
@@ -216,17 +219,28 @@ int pt_on = -1;   // MKW_PASS_TIMING (vk_passtime.c)
 _Thread_local ExecDC DC;   // MKW_DEPTH_CLEAR_ALL (vk_exec_clear.c dc_layered); per recording thread
 uint64_t dc_cnt[4];
 
-static void barrier_to(VkExec *ex, const VkImage *want, const VkImageAspectFlags *wasp, int nwant, int pass) {
+// The layouts of the next pass (or GENERAL, for a barrier outside passes): the feedback-layout targets want and the
+// depth target in the optimal layout dwant (VK_NULL_HANDLE: none); every other image is in GENERAL outside its pass.
+static void barrier_to(VkExec *ex, const VkImage *want, const VkImageAspectFlags *wasp, int nwant, int pass, VkImage dwant,
+                       VkImageAspectFlags dasp) {
     vk_exec_pass_end(ex);
-    VkImageMemoryBarrier2 ib[18];
+    VkImageMemoryBarrier2 ib[20];
     uint32_t n = 0;
+    const VkImageLayout DOPT = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
     for (int i = 0; i < ex->nfbl; i++)
         if (!has_image(want, nwant, ex->fbl_img[i]))
             ib[n++] = layout_barrier(ex->fbl_img[i], ex->fbl_aspect[i], VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT,
                                      VK_IMAGE_LAYOUT_GENERAL);
+    // A depth target learned for the feedback layout while it was in the optimal one goes there straight: one
+    // transition per image in a barrier
     for (int i = 0; i < nwant; i++)
         if (!has_image(ex->fbl_img, ex->nfbl, want[i]))
-            ib[n++] = layout_barrier(want[i], wasp[i], VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT);
+            ib[n++] = layout_barrier(want[i], wasp[i], want[i] == ex->dopt_img ? DOPT : VK_IMAGE_LAYOUT_GENERAL,
+                                     VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT);
+    if (ex->dopt_img && ex->dopt_img != dwant && !has_image(want, nwant, ex->dopt_img))
+        ib[n++] = layout_barrier(ex->dopt_img, ex->dopt_aspect, DOPT, VK_IMAGE_LAYOUT_GENERAL);
+    if (dwant && dwant != ex->dopt_img) ib[n++] = layout_barrier(dwant, dasp, VK_IMAGE_LAYOUT_GENERAL, DOPT);
+    ex->dopt_img = dwant, ex->dopt_aspect = dasp;
     for (int i = 0; i < nwant; i++) ex->fbl_img[i] = want[i], ex->fbl_aspect[i] = wasp[i];
     ex->nfbl = nwant;
     if (ex->barrier_at == ex->recorded && !n) {
@@ -253,7 +267,7 @@ static void barrier_to(VkExec *ex, const VkImage *want, const VkImageAspectFlags
     if (!pass) ph_barrier(ex);   // before a pass: ph_pass_begin
 }
 
-void vk_exec_barrier(VkExec *ex) { barrier_to(ex, NULL, NULL, 0, 0); }
+void vk_exec_barrier(VkExec *ex) { barrier_to(ex, NULL, NULL, 0, 0, VK_NULL_HANDLE, 0); }
 
 void vk_exec_pass_begin(VkExec *ex) {
     if (ex->in_pass) return;
@@ -270,7 +284,15 @@ void vk_exec_pass_begin(VkExec *ex) {
         if (has_image(want, nwant, t->image)) continue;
         want[nwant] = t->image, wasp[nwant++] = i < 8 ? VK_IMAGE_ASPECT_COLOR_BIT : t->img->aspect;
     }
-    barrier_to(ex, want, wasp, nwant, 1);   // passes, clears, copies and dispatches see each other's results
+    // VkCtx.depth_layout: the depth target in DEPTH_STENCIL_ATTACHMENT_OPTIMAL, unless the feedback layout has it or a
+    // draw of its passes sampled it (VkTexImage.depth_sampled, feedback_prepare): the driver keeps it compressed there
+    const VkExecTarget *dt = &ex->depth;
+    VkImage dwant = VK_NULL_HANDLE;
+    if (vk_ctx()->depth_layout && RT_KNOB_ON(vk_ctx()->depth_layout) && (ex->pass_depth || ex->pass_stencil) &&
+        dt->image && dt->img && !(fbl >> 8 & 1) && !dt->img->depth_sampled && !has_image(want, nwant, dt->image))
+        dwant = dt->image;
+    barrier_to(ex, want, wasp, nwant, 1, dwant, dwant ? dt->img->aspect : 0);   // passes, clears, copies and dispatches see each other's results
+    if (dwant) vk_exec_frame.dopt_passes++;
     ex->fbl_mask = fbl;
     ex->fb_dirty = 0;
     ex->pass_serial++;
@@ -287,6 +309,7 @@ void vk_exec_pass_begin(VkExec *ex) {
     if (d->image) {
         VkRenderingAttachmentInfo a = {.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = view_of(ex, d),
                                        .imageLayout = fbl >> 8 & 1 ? VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT
+                                                      : dwant      ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
                                                                    : VK_IMAGE_LAYOUT_GENERAL,
                                        .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
         if (d->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) da = a;
@@ -625,6 +648,7 @@ int vk_exec_queue_swap(VkExecQueues *t, VkExec *ex, uint64_t id) {
     ex->nclr = keep.nclr, memcpy(ex->clr, keep.clr, sizeof ex->clr);
     memcpy(ex->fbl_img, keep.fbl_img, sizeof ex->fbl_img), memcpy(ex->fbl_aspect, keep.fbl_aspect, sizeof ex->fbl_aspect);
     ex->nfbl = keep.nfbl, ex->fbl_mask = keep.fbl_mask, ex->fb_dirty = keep.fb_dirty, ex->fb_fs = NULL;
+    ex->dopt_img = keep.dopt_img, ex->dopt_aspect = keep.dopt_aspect;
     ex->tex_serial = keep.tex_serial + 1, ex->pass_serial = keep.pass_serial + 1;
     ex->dirty = VK_EXEC_DIRTY_ALL, ex->rt_resolved = 0;
     return 2;
@@ -768,7 +792,7 @@ void vk_exec_chunk_begin(VkExec *ex, const VkImage *seen_depth, int nseen) {
     ex->recorded = 0, ex->in_pass = 0, ex->dirty = VK_EXEC_DIRTY_ALL, ex->rt_resolved = 0;
     ex->views = NULL, ex->nviews = ex->cap_views = 0;
     ex->barrier_at = ex->last_dispatch = ex->clear_run_at = -1;
-    ex->nfbl = 0, ex->fbl_mask = 0, ex->fb_dirty = 0, ex->fb_fs = NULL;
+    ex->nfbl = 0, ex->fbl_mask = 0, ex->fb_dirty = 0, ex->fb_fs = NULL, ex->dopt_img = VK_NULL_HANDLE;
     dc_drop("a chunk"), DC.seen = seen_depth, DC.nseen = nseen;
     x_cur = ex;
     vk_exec_draw_thread();
@@ -859,7 +883,7 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     ex->nviews = 0;
     ex->barrier_at = ex->last_dispatch = ex->clear_run_at = -1;
     dc_drop("a new submission");   // layers cleared ahead belong to the submission that cleared them
-    ex->nfbl = 0;   // the previous command buffer ended with a full barrier: every image is in GENERAL
+    ex->nfbl = 0, ex->dopt_img = VK_NULL_HANDLE;   // the previous command buffer ended with a full barrier: all in GENERAL
     vk_exec_frame.submits++, op_sub++;
     split_draws = part_start = 0, part_first = 1;
     part_t0 = kern_now_ns();

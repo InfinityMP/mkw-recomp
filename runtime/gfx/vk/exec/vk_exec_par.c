@@ -914,7 +914,7 @@ static void send_ready(int wait) {
         // attached by chunk 0 in GENERAL (the validation layer at vkQueueSubmit2: expects GENERAL, current layout
         // ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT, depth and stencil aspects, val1 17/11/2026).
         if (!from) {
-            if (P.ex->nfbl) vk_exec_barrier(P.ex);
+            if (P.ex->nfbl || P.ex->dopt_img) vk_exec_barrier(P.ex);
             else vk_exec_pass_end(P.ex);
             P.first_ns += kern_now_ns() - P.t_job;
         }
@@ -1011,7 +1011,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     ex->cb = keep.cb, ex->fence = keep.fence, ex->recorded = keep.recorded;
     ex->views = keep.views, ex->nviews = keep.nviews, ex->cap_views = keep.cap_views;
     ex->in_pass = 0, ex->rt_resolved = 0, ex->dirty = VK_EXEC_DIRTY_ALL, ex->barrier_at = ex->last_dispatch = ex->clear_run_at = -1;
-    ex->nfbl = 0, ex->fbl_mask = 0, ex->fb_dirty = 0, ex->fb_fs = NULL;
+    ex->nfbl = 0, ex->fbl_mask = 0, ex->fb_dirty = 0, ex->fb_fs = NULL, ex->dopt_img = VK_NULL_HANDLE;
     vk_exec_draw_new_cb();
     P.n_par++, P.n_chunks += (uint64_t)P.nch, P.n_draws += (uint64_t)P.plan_draws, P.walk_ns += t1 - t0, P.rec_ns += t2 - t1;
     if (t2 - t1 > P.max_rec_ns) P.max_rec_ns = t2 - t1;

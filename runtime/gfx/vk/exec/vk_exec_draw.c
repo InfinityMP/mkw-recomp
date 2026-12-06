@@ -408,6 +408,15 @@ static uint32_t feedback_prepare(VkExec *ex, const GfxShader *fs) {
     int mode = vk_ctx()->feedback;
     if (mode == VK_FEEDBACK_OFF || !fs || !ex->in_pass) return 0;
     uint32_t m = feedback_scan(ex, fs);
+    if ((m >> 8 & 1) && ex->dopt_img && ex->dopt_img == ex->depth.image) {
+        // The depth target in the optimal layout (VkCtx.depth_layout), sampled: its descriptor says GENERAL. Its passes
+        // attach it in GENERAL from now on, and this one restarts so.
+        ((VkTexImage *)ex->depth.img)->depth_sampled = 1;
+        vk_exec_pass_end(ex);
+        vk_exec_pass_begin(ex);
+        vk_exec_frame.dopt_restarts++;
+        m = feedback_scan(ex, fs);
+    }
     uint32_t d = m & ex->fb_dirty;
     if (d) vk_exec_frame.fb_draws++;
     if (d & ~(mode == VK_FEEDBACK_LAYOUT ? ex->fbl_mask : 0)) {
@@ -834,7 +843,9 @@ int vk_exec_seg_fill(VkExec *ex, const SegDraw *d, uint32_t op, const void *payl
     int mode = vk_ctx()->feedback;
     if (mode != VK_FEEDBACK_OFF && d->fs) {   // feedback_prepare without its pass restart: a barrier or restart undoes
         uint32_t m = feedback_scan(ex, d->fs);
-        if ((m & ex->fb_dirty) || (mode == VK_FEEDBACK_LAYOUT ? m & ex->fbl_mask : 0) != d->fbl) return 0;
+        if ((m & ex->fb_dirty) || ((m >> 8 & 1) && ex->dopt_img) ||
+            (mode == VK_FEEDBACK_LAYOUT ? m & ex->fbl_mask : 0) != d->fbl)
+            return 0;
     }
     uint8_t *dst[2] = {rows + 16u * d->row[0], rows + 16u * d->row[1]};
     vk_tmp_hl_seen(VK_NULL_HANDLE);   // as vk_exec_op_draw before a draw; one sampling the HUD-less source undoes

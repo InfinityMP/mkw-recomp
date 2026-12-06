@@ -110,6 +110,8 @@ typedef struct VkExec {
     VkImageAspectFlags fbl_aspect[9];
     int nfbl;
     uint32_t fbl_mask;                   // attachments of the open pass in that layout: bit i colour i, bit 8 depth
+    VkImage dopt_img;                    // the depth target in DEPTH_STENCIL_ATTACHMENT_OPTIMAL now (VkCtx.depth_layout)
+    VkImageAspectFlags dopt_aspect;
     uint32_t fb_dirty;                   // attachments of the open pass written by a draw or clear since the pass began
                                          // or the last in-pass barrier
     const void *fb_fs;                   // feedback_scan's memo: fragment shader, texture bind serial, pass serial
@@ -151,6 +153,7 @@ void vk_exec_targets_describe(VkExec *ex, char *buf, size_t cap);
 // MKW_TRACE=gfx: replay counters of the current frame, logged and reset at each present (vk_exec_frame_log).
 typedef struct {
     uint64_t passes, draws_seen, draws, clears, copies, dispatches, submits;
+    uint64_t dopt_passes, dopt_restarts;   // passes with their depth in the optimal layout; restarts out of it
     uint64_t fb_draws, fb_barriers, fb_restarts, fb_layouts;   // feedback loops: draws sampling a written target of
                                                                // their pass, in-pass barriers, pass restarts, layout
                                                                // transitions
