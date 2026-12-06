@@ -16,6 +16,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runner"))
+import need  # noqa: E402  # MKW_RUN_NEED and the out-of-game checks
 import paths  # noqa: E402  # build/run, or MKW_RUN_DIR
 
 
@@ -57,6 +58,9 @@ def main() -> int:
         changes[key] = value
     env = os.environ.copy()
     env.update(changes)
+    # 06/12/2026: thirteen runs here for page marks, ~30 s of each only to reach the race; need.py says what answers.
+    if args.mode == "race" and (no := need.refusals(env, paths.run_dir(), args.name)):
+        parser.error("\n".join(no))
     # Probe the runtime's existing byte lock before a race. Its duplicate-instance message box would otherwise
     # consume the entire unattended timeout. The runtime still takes the real lock, closing any launch-time race.
     if args.mode == "race":

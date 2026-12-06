@@ -20,6 +20,7 @@ from paths import ROOT, Run
 
 import abcut
 import expect
+import need
 
 MIN_AVAIL = 8500   # MB: below it the system OOM killed runs and the desktop (integrated GPU, 07/11/2026)
 
@@ -148,6 +149,8 @@ def refusals(run: Run, binary: Path, env: dict[str, str], measure: bool = False)
         caps = " ".join(sorted(p.name for p in (ROOT / "build/cap").glob("*"))) or "none"
         out.append('a run needs MKW_RUN_WHY="what I expect to see; what I conclude from each result". A back-end '
                    f"change is checked on a capture in seconds: tools/test/replay.sh build/cap/<name> ({caps})")
+    # 06/12/2026: thirteen Windows runs for page marks with the rule above in place; need.py checks what it can.
+    out += need.refusals(env, run.dir, run.name, checks=is_runtime(binary))
     if env.get("CLAUDECODE") and env.get("MKW_AB"):
         # 28/11/2026: 34 of 114 split-screen measurements were A/Bs that showed nothing. An A/B says the number it
         # expects (tools/runner/expect.py), is refused when it cannot tell that number from zero, and stops once decided.

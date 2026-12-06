@@ -77,6 +77,7 @@ def test_refused_without_a_reason_under_an_agent(runenv: Path, monkeypatch: pyte
 def test_reason_goes_to_why_log(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CLAUDECODE", "1")
     monkeypatch.setenv("MKW_RUN_WHY", "expect exit; conclude nothing")
+    monkeypatch.setenv("MKW_RUN_NEED", "load: the fake runtime's exit path")
     monkeypatch.setenv("RACE_SECS", "1")
     assert race("r6")["why"] == "expect exit; conclude nothing"
     assert "r6\texpect exit" in (runenv / "why.log").read_text()
