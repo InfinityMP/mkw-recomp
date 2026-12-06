@@ -693,6 +693,13 @@ int vk_usnap_find(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferI
     return 1;
 }
 
+// The host mapping of b when it is a snapshot arena vk_usnap_find hands out, else NULL: the bytes a binding of it reads.
+const uint8_t *vk_usnap_map(VkBuffer b) {
+    if (U.arena && b == U.arena->buf) return U.arena->map;
+    if (H.arena && b == H.arena->buf) return H.arena->map;
+    return NULL;
+}
+
 // As vk_usnap_find, uncounted: the cached host copy of addr when a binding of [addr, addr+n) would use the snapshot
 // (NULL without MKW_SPEC or MKW_CB_CENSUS: no such copy).
 const uint8_t *vk_usnap_peek(uint64_t addr, uint64_t n, uint64_t align) {

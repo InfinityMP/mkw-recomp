@@ -204,6 +204,8 @@ static inline void bind_pipeline(VkExec *ex, VkPipelineBindPoint bp, VkPipeline 
 }
 
 uint8_t *scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize *off);
+// A bank binding covering the rows a SM86_BINDLESS program reads at literal indices (vk_exec_bind.c)
+VkDescriptorBufferInfo vk_ubo_cover(VkExec *ex, int gfx_stage, int slot, uint32_t rows, VkDescriptorBufferInfo bi);
 void vk_exec_bl_rows(VkExec *ex, const VkPipeInfo *info, const VkDescSlot *d);   // vk_exec_bl.c, MKW_BINDLESS
 void note_written(VkExec *ex, uint64_t addr, uint64_t size);
 // vk_exec_written.c: one owner per GPU-written range among the threads recording a submission's chunks

@@ -103,7 +103,8 @@ typedef struct {
                                 // TEX/IMG: Ryujinx TextureUsageFlags (4 image store, 8 coherent); TEX 0x80: read by index
                                 // from the global set (SM86_BINDLESS=2, vk_exec_bl.c)
     int8_t cbuf_slot;           // TEX/IMG: constant buffer of the handle (-1: bound texture buffer); SSBO: of its address
-    uint16_t handle;            // TEX/IMG: raw handle (word offset; separate: texture | sampler << 14); SSBO: address offset
+    uint16_t handle;            // TEX/IMG: raw handle (word offset; separate: texture | sampler << 14); SSBO: address offset;
+                                // UBO: rows a SM86_BINDLESS program reads at literal indices (bindless.py cbfN), 0 none
     uint16_t count;             // descriptors (array length)
     uint8_t separate;           // TEX: texture and sampler handles are separate
 } GfxShaderRes;

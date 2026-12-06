@@ -108,6 +108,7 @@ static void add_res(GfxShader *s, int kind, const char *o, const char *e) {
         r->slot = (int16_t)json_int(o, e, "slot", -1);
         r->count = 1;
         r->flags = (uint8_t)json_int(o, e, "flags", 0);   // UBO: 2, the bank's bounded word view (head.py cbNw)
+        if (kind == GFX_RES_UBO) r->handle = (uint16_t)json_int(o, e, "reads", 0);   // SM86_BINDLESS literal reads
         if (kind == GFX_RES_SSBO) {
             r->cbuf_slot = (int8_t)json_int(o, e, "cb_slot", -1);
             r->handle = (uint16_t)json_int(o, e, "cb_offset", 0);

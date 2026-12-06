@@ -52,3 +52,13 @@ def test_textures() -> None:
         in out
     )
     assert out.index("#define t2_8") < out.index("v = texture(t2_8, c);")
+
+
+def test_literal_reads() -> None:
+    """A literal index reads without the bound; the reflection says how many rows the runtime must make readable."""
+    src = SRC.replace("void main() {", "void main() {\n    r4 = cb3.d[5][2] + cb3.d[0x10u][0] + cb3.d[r5][1];")
+    refl = {k: [dict(e) for e in v] for k, v in REFL.items()}
+    out = bindless.apply(src, refl, "ps")
+    assert "r4 = cbf3(5)[2] + cbf3(0x10u)[0] + cbv3(r5)[1];" in out
+    assert "uvec4 cbf3(uint i) { return BLCb(BLRow(blpc.row[1]).e[1].xy).d[i]; }" in out
+    assert refl["cbufs"][0]["reads"] == 17 and "reads" not in refl["cbufs"][1]

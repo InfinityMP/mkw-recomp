@@ -223,24 +223,30 @@ void limits_init(void) {
 
 static _Thread_local int ubo_kind;   // MKW_REUSE: what gave ubo_info's last answer (RUK_*)
 
+// The compiler constants c1 stored after the program's code: their host bytes and size, 0 none.
+// NVN2 control: +0x3c their size, +0x40 their offset in the code blob, +0x44 the blob's size (all 11 561 programs of
+// 1.0.0, 357 with constants). This read NVN1's control +0x700, past the 0xd8-byte NVN2 control: c1 was garbage and the
+// text VS took every glyph corner's u,v from the same entry (01/11/2026).
+static uint32_t c1_bytes(VkExec *ex, int st, const uint8_t **at) {
+    const uint8_t *ctl, *code;
+    uint32_t len, c1_size, c1, total;
+    if (!ex->prog || !find_stage(ex->prog, st, &ctl, &code, &len)) return 0;
+    memcpy(&c1_size, ctl + 0x3c, 4), memcpy(&c1, ctl + 0x40, 4), memcpy(&total, ctl + 0x44, 4);
+    if (!c1_size || c1 >= total || c1_size > total - c1) return 0;
+    *at = code + c1;
+    return c1_size;
+}
+
 static VkDescriptorBufferInfo ubo_info(VkExec *ex, int st, int slot) {
     ubo_kind = RUK_STABLE;
     if (!__atomic_load_n(&LIM.ubo_max, __ATOMIC_ACQUIRE)) limits_init();
     uint64_t max = LIM.ubo_max, align = LIM.ubo_align;
     VkDescriptorBufferInfo bi;
     if (slot == 0 && c0_on()) return ubo_kind = RUK_C0, c0_info(ex, st);
-    if (slot == 1 && ex->prog) {   // compiler constants stored after the shader code
-        // NVN2 control: +0x3c their size, +0x40 their offset in the code blob, +0x44 the blob's size (all 11 561
-        // programs of 1.0.0, 357 with constants). This read NVN1's control +0x700, past the 0xd8-byte NVN2 control: c1
-        // was garbage and the text VS took every glyph corner's u,v from the same entry (01/11/2026).
-        const uint8_t *ctl, *code;
-        uint32_t len, c1_size, c1, total;
-        if (find_stage(ex->prog, st, &ctl, &code, &len)) {
-            memcpy(&c1_size, ctl + 0x3c, 4), memcpy(&c1, ctl + 0x40, 4), memcpy(&total, ctl + 0x44, 4);
-            if (c1_size && c1 < total && c1_size <= total - c1 &&
-                bind_range(ex, (uint64_t)(uintptr_t)code + c1, c1_size, align, max, VK_MUSE_UBO, 0, &bi))
-                return bi;
-        }
+    if (slot == 1) {   // compiler constants stored after the shader code
+        const uint8_t *c1;
+        uint32_t n = c1_bytes(ex, st, &c1);
+        if (n && bind_range(ex, (uint64_t)(uintptr_t)c1, n, align, max, VK_MUSE_UBO, 0, &bi)) return bi;
     } else if (slot == 24 && c24_on()) {
         return ubo_kind = RUK_C24, c24_info(ex, st);
     } else if (slot >= 3 && slot - 3 < 18) {
@@ -253,6 +259,37 @@ static VkDescriptorBufferInfo ubo_info(VkExec *ex, int st, int slot) {
         if (bind_range(ex, b->addr, b->size, align, max, VK_MUSE_UBO, 0, &bi)) return bi;
     }
     return zero_info(max);
+}
+
+// The host bytes a bank's binding bi (from ubo_info) reads, NULL for zeros.
+static const uint8_t *ubo_host(VkExec *ex, int st, int slot, const VkDescriptorBufferInfo *bi) {
+    if (bi->buffer == Z.zbuf) return NULL;
+    const uint8_t *m = vk_usnap_map(bi->buffer);
+    if (m) return m + bi->offset;
+    int k = st == NVN_STAGE_VS ? 0 : st == NVN_STAGE_FS ? 1 : 2;
+    if (slot == 0 && c0_on()) return B.c0[k];
+    if (slot == 24 && c24_on()) return B.c24[k];
+    const uint8_t *c1;
+    if (slot == 1) return c1_bytes(ex, st, &c1) ? c1 : NULL;
+    if (slot >= 3 && slot - 3 < 18) return (const uint8_t *)(uintptr_t)ex->ubo[st][slot - 3].addr;
+    return NULL;
+}
+
+// SM86_BINDLESS reads a bank at a literal index without a bound (bindless.py cbfN): a binding shorter than the rows
+// the program reads there is copied to replay scratch with zeros after it, what the classic block reads past its range
+// (robustBufferAccess2). rows: the reflection's "reads".
+VkDescriptorBufferInfo vk_ubo_cover(VkExec *ex, int gfx_stage, int slot, uint32_t rows, VkDescriptorBufferInfo bi) {
+    uint64_t need = 16ull * rows;
+    if (bi.range >= need) return bi;
+    int st = nvn_stage_of(gfx_stage);
+    const uint8_t *src = ubo_host(ex, st, slot, &bi);
+    uint64_t n = src ? bi.range : 0;
+    VkDescriptorBufferInfo o = {VK_NULL_HANDLE, 0, need};
+    uint8_t *p = scratch(ex, need, &o.buffer, &o.offset);
+    if (n) memcpy(p, src, n);
+    memset(p + n, 0, need - n);
+    count_use(VK_MCLS_SCRATCH, VK_MUSE_UBO, need);
+    return o;
 }
 
 // The NVN slot of a storage binding. Ryujinx numbers a shader's storage buffers in the order it meets them

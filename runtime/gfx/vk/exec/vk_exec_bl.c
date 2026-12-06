@@ -126,6 +126,23 @@ void vk_exec_bl_rows(VkExec *ex, const VkPipeInfo *info, const VkDescSlot *d) {
     uint32_t e[2][BL_ROW_MAX][4];
     uint32_t span[2];
     vk_exec_bl_entries(info, d, e, span);
+    // Literal reads have no bound (bindless.py cbfN): a bank shorter than the rows read goes to a zero-padded copy
+    for (uint32_t i = 0, at = 0; i < info->n_bindings; i++) {
+        const VkPipeBinding *b = &info->bindings[i];
+        uint32_t cnt = b->count ? b->count : 1;
+        if (b->kind == GFX_RES_UBO && b->res && b->res->handle) {
+            uint32_t *r = e[b->stage == GFX_STAGE_FS][b->res->binding];
+            if (r[2] < 16u * b->res->handle) {
+                VkDescriptorBufferInfo bi = d[at].buffer;
+                bi.range = r[2];   // 0 for a whole-size binding, as the bound read it
+                bi = vk_ubo_cover(ex, b->stage, b->res->slot, b->res->handle, bi);
+                VkDeviceAddress a = vk_buf_addr(bi.buffer) + bi.offset;
+                r[0] = (uint32_t)a, r[1] = (uint32_t)(a >> 32), r[2] = (uint32_t)bi.range;
+                LOG_ONCE("vk: MKW_BINDLESS: a bank shorter than its program's literal reads, copied with zeros");
+            }
+        }
+        at += cnt;
+    }
     struct { VkDeviceAddress row[2], dummy; } pc = {{0, 0}, dummy_addr()};
     for (int s = 0; s < 2; s++) {
         if (!span[s]) continue;

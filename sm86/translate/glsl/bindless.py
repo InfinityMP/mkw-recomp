@@ -13,6 +13,10 @@ binding numbers index a row of the table: row entry N is uvec4(address low, addr
 classic program would find at binding N. The push constants hold the row's address for the vertex or compute stage
 (row[0]) and the fragment stage (row[1]), and a scratch word (dummy) for stores past a bound. The body is rewritten:
   cbN.d[E]       -> cbvN(E): 0 past the bound range, as the classic block under robustBufferAccess;
+  cbN.d[K]       -> cbfN(K) for a literal K, no bound: the reflection's "reads" (largest K + 1) is what the runtime
+                    guarantees the row's range covers, a shorter bank copied with zeros after it (vk_exec_bl.c);
+                    the bound in every read was most of bindless's GPU cost (GTX 1050 Ti, race2p: 41.8 ms a frame
+                    with it, 21.5 without, classic 17.5-19.3; a select at a clamped index still 30.5);
   cbNw_at(i)     -> the same bound over the row's size;
   sbX.d[E]       -> BLSb(sbpX(E)).d[sbiX(E)]: past the bound, element 0 of the scratch word, never another address
                     (a load or store through a pointer has no robustness: out of range is a GPU page fault);
@@ -41,7 +45,11 @@ def _matching(text: str, i: int) -> int:
     return i - 1
 
 
-def _rewrite_body(text: str) -> str:
+LIT = re.compile(r"\s*(0x[0-9a-fA-F]+|\d+)u?\s*")
+
+
+def _rewrite_body(text: str, reads: dict[str, int]) -> str:
+    """text with its bank and buffer accesses rewritten; reads[bank] = the largest literal index read + 1."""
     out, at = [], 0
     pat = re.compile(r"\b(cb\d+|sb[0-9a-f]+)\.d(\.length\(\)|\[)")
     while m := pat.search(text, at):
@@ -52,8 +60,12 @@ def _rewrite_body(text: str) -> str:
             at = m.end()
             continue
         end = _matching(text, m.end())
-        e = _rewrite_body(text[m.end() : end])
-        if name.startswith("cb"):
+        e = _rewrite_body(text[m.end() : end], reads)
+        if name.startswith("cb") and (k := LIT.fullmatch(e)):
+            lit = k.group(1)
+            reads[name] = max(reads.get(name, 0), int(lit, 16 if lit[:2].lower() == "0x" else 10) + 1)
+            out.append(f"cbf{name[2:]}({e})")
+        elif name.startswith("cb"):
             out.append(f"cbv{name[2:]}({e})")
         else:
             out.append(f"BLSb({name}p({e})).d[{name}i({e})]")
@@ -111,9 +123,10 @@ def apply(src: str, refl: dict, stage: str, level: int = 1) -> str:
         if c.get("flags", 0) & 2:
             helpers.append(f"uint cb{n}w_at(uint i) {{ uvec4 e = {e}; return i < (e.z >> 2) ? BLW(e.xy).d[i] : 0u; }}")
         else:
-            helpers.append(
-                f"uvec4 cbv{n}(uint i) {{ uvec4 e = {e}; return i < (e.z >> 4) ? BLCb(e.xy).d[i] : uvec4(0u); }}"
-            )
+            helpers += [
+                f"uvec4 cbv{n}(uint i) {{ uvec4 e = {e}; return i < (e.z >> 4) ? BLCb(e.xy).d[i] : uvec4(0u); }}",
+                f"uvec4 cbf{n}(uint i) {{ return BLCb({e}.xy).d[i]; }}",
+            ]
     for b in refl["sbufs"]:
         e, x = ROW.format(s=s, n=b["binding"]), f"sb{b['cb_offset'] * 4:x}"
         helpers += [
@@ -135,9 +148,14 @@ def apply(src: str, refl: dict, stage: str, level: int = 1) -> str:
     at = next((k for k, ln in enumerate(kept) if not ln.startswith("#")), len(kept))
     head = kept[:at] + helpers + kept[at:]
     first_use = at + len(helpers)
+    reads: dict[str, int] = {}
+    body = [*(_rewrite_body(ln, reads) if k >= first_use else ln for k, ln in enumerate(head)),
+            _rewrite_body("\n".join(lines[head_end:]), reads)]  # fmt: skip
+    for c in refl["cbufs"]:
+        if not c.get("flags", 0) & 2:
+            c["reads"] = reads.get(f"cb{c['slot']}", 0)
     refl["bindless"] = level
     if level >= 2:  # the runtime fills a texture's row entry instead of its descriptor
         for t in refl["textures"]:
             t["flags"] = t.get("flags", 0) | 0x80
-    return "\n".join([*(_rewrite_body(ln) if k >= first_use else ln for k, ln in enumerate(head)),
-                      _rewrite_body("\n".join(lines[head_end:]))])  # fmt: skip
+    return "\n".join(body)
