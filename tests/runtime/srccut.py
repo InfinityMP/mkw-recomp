@@ -13,6 +13,7 @@ on main for the bug's reason.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -28,6 +29,23 @@ def compiler() -> str:
     if not cc:
         pytest.skip("no C compiler")
     return cc
+
+
+_PROBE = "typedef float v4 __attribute__((ext_vector_type(4)));\n" \
+         "v4 f(v4 a) { return __builtin_elementwise_fma(__builtin_elementwise_sqrt(a), a, a); }\n"
+
+
+def project_clang(tmp: Path) -> str:
+    """A clang that builds the game's own code (runtime/cpu/simd_fp.h's elementwise builtins): llvm-mingw's from
+    tools/build/windeps.py, $CC, then clang; the test is skipped when none does (Strawberry's clang 16 does not)."""
+    probe = tmp / "probe.c"
+    probe.write_text(_PROBE, encoding="utf-8")
+    for cc in (str(ROOT / "build/win/llvm-mingw/bin/clang.exe"), os.environ.get("CC"), shutil.which("clang")):
+        if cc and Path(cc).exists() or (cc and shutil.which(cc)):
+            r = subprocess.run([cc, "-c", str(probe), "-o", str(tmp / "probe.o")], capture_output=True, timeout=60)
+            if r.returncode == 0:
+                return cc
+    pytest.skip("no clang with the elementwise builtins of runtime/cpu/simd_fp.h")
 
 
 def _close(text: str, open_at: int) -> int:
@@ -68,14 +86,16 @@ def between(source: Path, begin: str, end: str) -> str:
     return text[start : text.index(end, start)]
 
 
-def build(tmp: Path, harness: str, cuts: dict[str, str], name: str = "t", flags: tuple[str, ...] = ("-std=gnu11",)
-          ) -> Path:
+def build(tmp: Path, harness: str, cuts: dict[str, str], name: str = "t", flags: tuple[str, ...] = ("-std=gnu11",),
+          cc: str | None = None) -> Path:
     """Writes each cut under its file name and the harness as main.c in tmp, builds them, returns the program."""
     for file, text in cuts.items():
         (tmp / file).write_text(text, encoding="utf-8")
     (tmp / "main.c").write_text(harness, encoding="utf-8")
     exe = tmp / f"{name}.exe"
-    subprocess.run([compiler(), *flags, str(tmp / "main.c"), "-I", str(tmp), "-o", str(exe)], check=True, timeout=60)
+    r = subprocess.run([cc or compiler(), *flags, str(tmp / "main.c"), "-I", str(tmp), "-o", str(exe)],
+                       capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, "build failed:\n" + r.stderr[-3000:]
     return exe
 
 

@@ -9,6 +9,7 @@ Each folder holds the tests of one part of the repo, with the C sources they bui
 |---|---|
 | [translator/](translator/README.md) | The shader translator, the SPIR-V patcher and the recompiler's code patches |
 | [launcher/](launcher/README.md) | The setup, the installation selector and Add to Steam |
+| [cpu/](cpu/README.md) | The lifter's C run without the game: every store marks the pages it changes (page marks) |
 | [runtime/](runtime/README.md) | Pieces of `runtime/` built alone: audio, controllers, memory caps, settings, menu texts |
 | [ui/](ui/README.md) | The native UI drawn headless and compared with golden images |
 | [widescreen/](widescreen/README.md) | Window aspect, FOV and UI fitting |
