@@ -47,7 +47,7 @@ typedef u128 __attribute__((aligned(1), may_alias)) u128u;
 #define VSF64(n) (*(saf64 *)&c->v[n])
 #define VHI64(n) (((sa64 *)&c->v[n])[1])
 #define LD128(a) (*(const u128u *)(uintptr_t)(a))
-#define ST128(a, v) (*(u128u *)(uintptr_t)(a) = (u128)(v))
+#define ST128(a, v) ST_MARKED(u128u, a, (u128)(v), 16)   // RT_MARK: cpu.h
 #define SHUF __builtin_shufflevector
 #define CVT __builtin_convertvector
 
@@ -257,7 +257,6 @@ SI void simd_rm_leave(simd_fpstate old) {
 
 // The thread's MXCSR mirrors the guest FPCR.FZ with RC = nearest whenever guest code runs (cpu.h rt_fpcr_sync), so
 // plain host FP gives the ARM result unless FPCR.RMode asks for directed rounding, which the slow paths handle.
-SI int simd_directed(const Cpu *c) { return __builtin_expect((c->fpcr & FPCR_RM) != 0, 0); }
 
 #define F s
 #define T float

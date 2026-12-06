@@ -90,6 +90,7 @@ static void event_cb(void *arg) {
     EventWrite *e = arg;
     if (e->mode == NVN_EVENT_SIGNAL_MODE_ADD) __atomic_fetch_add(e->val, e->value, __ATOMIC_RELEASE);
     else __atomic_store_n(e->val, e->value, __ATOMIC_RELEASE);
+    mem_mark((uint64_t)(uintptr_t)e->val, 4);   // a host write the OS's write watch sees (memory_marks.c)
     free(e);
 }
 
@@ -98,6 +99,7 @@ static void event_cb(void *arg) {
 static void write_counter(uint64_t addr, uint64_t counter) {
     uint64_t rec[2] = {counter, rt_ticks()};
     memcpy((void *)(uintptr_t)addr, rec, sizeof rec);
+    mem_mark(addr, sizeof rec);   // a host write the OS's write watch sees (memory_marks.c)
 }
 
 // MKW_REPORT_GPU_END (default 1; "ab"): the timestamps written at the submit move, at the fence, by the time from the

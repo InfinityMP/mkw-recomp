@@ -620,6 +620,7 @@ void mem_init(void) {
     if (!reserve_at(mods_lo, mods_hi - mods_lo, 0)) reexec_or_fail("the module window");
     if (!reserve_at(RT_KERNEL_BASE, RT_KERNEL_SIZE, 0)) reexec_or_fail("the kernel region");
     if (!reserve_at(RT_HOSTFN_BASE, RT_HOSTFN_SIZE, 0)) reexec_or_fail("the host-function window");
+    if (!mem_marks_init()) reexec_or_fail("the page marks table");   // the lifted code marks from its first store
 
     // Stack and heap block, then the alias region above it, both searched below the module window.
     // MKW_MEM_AT=<low>,<alias> (hex; mem_relayout_reexec, cap_replay.c): the bases the capture's run found, tried
@@ -654,6 +655,7 @@ void mem_init(void) {
     // mkw.ini is read here, once the address space is claimed and before the first setting: the pool size below
     // depends on MKW_APP_POOL.
     cfg_init();
+    mem_marks_config();
     const char *pool = cfg_get("MKW_APP_POOL");
     L = (RtGuestLayout){
         .aslr = {low, RT_ADDRESS_LIMIT - low},
@@ -686,7 +688,7 @@ const RtGuestLayout *mem_layout(void) { return &L; }
 static uint64_t written_pages(uint64_t addr, uint64_t size, uint64_t *pages, uint64_t max, int reset) {
     if (!max || !size) return 0;
     if (!watched(addr, size)) return UINT64_MAX;
-    return plat_mem_written(addr, size, pages, max, reset);
+    return mem_marks_written(addr, size, pages, max, reset);
 }
 
 uint64_t mem_written_pages(uint64_t addr, uint64_t size, uint64_t *pages, uint64_t max) {
@@ -833,6 +835,7 @@ static uint32_t stack_move(int unmap, uint64_t dst, uint64_t src, uint64_t n) {
         }
         protect(src, n, PLAT_PROT_RW, "moved stack source");
         memcpy((void *)(uintptr_t)src, (const void *)(uintptr_t)dst, n);
+        mem_mark(src, n);   // host writes the OS's write watch sees: the page marks too (memory_marks.c)
         decommit(dst, n, "moved stack");
         stack_maps[found] = stack_maps[--nstack_maps];
     } else {
@@ -848,6 +851,7 @@ static uint32_t stack_move(int unmap, uint64_t dst, uint64_t src, uint64_t n) {
             }
         commit(dst, n, "moved stack");
         memcpy((void *)(uintptr_t)dst, (const void *)(uintptr_t)src, n);
+        mem_mark(dst, n);
         protect(src, n, PLAT_PROT_NONE, "moved stack source");
         stack_maps[nstack_maps++] = (StackMap){dst, src, n};
     }

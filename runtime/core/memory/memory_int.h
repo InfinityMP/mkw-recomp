@@ -10,6 +10,10 @@ extern uint8_t *trapped;                  // per guest page: 1 a read trap (memo
                                           // trap (memory_btrap.c), 4 a spilled page (memory_spill.c)
 extern int64_t mem_early_pages;           // frz_lock: pages watched now
 int watched(uint64_t addr, uint64_t size);
+// Page marks (memory_marks.c, MKW_PAGE_MARKS)
+int mem_marks_init(void);     // the table at RT_MARKS_BASE; 0 when its addresses are taken
+void mem_marks_config(void);  // reads MKW_PAGE_MARKS (after cfg_init)
+uint64_t mem_marks_written(uint64_t addr, uint64_t size, uint64_t *pages, uint64_t max, int reset);   // plat_mem_written's
 int mem_trap_init(void);                  // the trap map; 0 when traps are unavailable (Windows)
 int mem_watch_init(void);                 // the map for early-read watches (trapped 2) only: also on Windows
 uint64_t mem_early_release_locked(uint64_t a, int access);   // the fence to wait for once unlocked, 0 none

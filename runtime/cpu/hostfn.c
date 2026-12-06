@@ -354,3 +354,14 @@ uint64_t rt_original(Cpu *c) {
     c->pc = pc;
     return c->x[0];
 }
+
+// MSR FPCR with RMode other than nearest (cpu.h rt_fpcr_sync): the FP fast paths no longer test it, so the results of
+// that thread's FP ops round to nearest from here on. Logged once, with who wrote it.
+void rt_fpcr_directed(const Cpu *c) {
+    static int said;
+    if (__atomic_exchange_n(&said, 1, __ATOMIC_RELAXED)) return;
+    char lr[160];
+    rt_log("cpu: FPCR.RMode %llu set (fpcr %#llx, from %s): the FP fast paths round to nearest regardless",
+           (unsigned long long)(c->fpcr >> 22 & 3), (unsigned long long)c->fpcr,
+           ldr_describe(c->x[30] - 4, lr, sizeof lr));
+}

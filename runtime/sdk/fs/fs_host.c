@@ -1205,9 +1205,20 @@ static void ov_open_file(Cpu *c) { ret_x(c, open_file(arg_p(c, 0), arg_p(c, 1), 
 static void ov_file_size(Cpu *c) { ret_x(c, file_size(arg_p(c, 0), arg_x(c, 1))); }
 static void ov_close_file(Cpu *c) { close_file(arg_x(c, 0)); }
 static void ov_entry_type(Cpu *c) { ret_x(c, entry_type(arg_p(c, 0), arg_p(c, 1))); }
-static void ov_read_file(Cpu *c) { ret_x(c, read_file(arg_p(c, 0), arg_x(c, 1), I64(2), arg_p(c, 3), arg_x(c, 4))); }
-static void ov_read_options(Cpu *c) { ret_x(c, read_file(arg_p(c, 0), arg_x(c, 1), I64(2), arg_p(c, 3), arg_x(c, 4))); }
-static void ov_read_exact(Cpu *c) { ret_x(c, read_exact(arg_x(c, 0), I64(1), arg_p(c, 2), arg_x(c, 3))); }
+// The reads write the game's buffer on the host: its pages are marked as the lifted code's stores mark theirs (the
+// replay's write tracking, memory_marks.c), for the whole length asked.
+static void ov_read_file(Cpu *c) {
+    ret_x(c, read_file(arg_p(c, 0), arg_x(c, 1), I64(2), arg_p(c, 3), arg_x(c, 4)));
+    mem_mark(arg_x(c, 3), arg_x(c, 4));
+}
+static void ov_read_options(Cpu *c) {
+    ret_x(c, read_file(arg_p(c, 0), arg_x(c, 1), I64(2), arg_p(c, 3), arg_x(c, 4)));
+    mem_mark(arg_x(c, 3), arg_x(c, 4));
+}
+static void ov_read_exact(Cpu *c) {
+    ret_x(c, read_exact(arg_x(c, 0), I64(1), arg_p(c, 2), arg_x(c, 3)));
+    mem_mark(arg_x(c, 2), arg_x(c, 3));
+}
 static void ov_write_file(Cpu *c) { ret_x(c, write_file(arg_x(c, 0), I64(1), arg_p(c, 2), arg_x(c, 3), arg_p(c, 4))); }
 static void ov_set_file_size(Cpu *c) { ret_x(c, set_file_size(arg_x(c, 0), I64(1))); }
 static void ov_flush_file(Cpu *c) { ret_x(c, flush_file(arg_x(c, 0))); }

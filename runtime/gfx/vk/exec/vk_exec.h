@@ -154,6 +154,7 @@ void vk_exec_targets_describe(VkExec *ex, char *buf, size_t cap);
 typedef struct {
     uint64_t passes, draws_seen, draws, clears, copies, dispatches, submits;
     uint64_t dopt_passes, dopt_restarts;   // passes with their depth in the optimal layout; restarts out of it
+    uint64_t dopt_fbl, dopt_sampled;       // passes whose depth stayed out of it: in the feedback layout, sampled before
     uint64_t fb_draws, fb_barriers, fb_restarts, fb_layouts;   // feedback loops: draws sampling a written target of
                                                                // their pass, in-pass barriers, pass restarts, layout
                                                                // transitions

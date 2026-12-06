@@ -51,11 +51,17 @@ static inline uint64_t rt_get_fpcr(void) { return 0; }
 static inline uint64_t rt_get_fpsr(void) { return 0; }
 static inline void rt_set_fpcr(uint64_t v) { (void)v; }
 static inline void rt_set_fpsr(uint64_t v) { (void)v; }
+// FPCR.RMode other than nearest: the FP fast paths (simd_fp.h FN(op), FN(vop)) assume nearest and no longer test it per
+// operation; MSR FPCR logs it once with the writer (cpu/hostfn.c). The game never sets it: of its 8 FPCR writes, only
+// fesetround's sets RMode, reached only from fmal, which nothing calls (census 06/12/2026, longshot PLAN idea 2).
+void rt_fpcr_directed(const Cpu *c);
+#define RT_FPCR_RMODE (3ull << 22)
 #if defined(__aarch64__)
 // The host FPCR of a thread running guest code mirrors c->fpcr's FZ (bit 24 on both; the host's FZ flushes inputs and
 // results as the guest's does) with RMode = nearest; the slow paths of runtime/simd.h switch RMode around one
 // operation, as on x86. Set wherever FPCR or the host FP context changes (see the x86 note below).
 static inline void rt_fpcr_sync(const Cpu *c) {
+    if (__builtin_expect((c->fpcr & RT_FPCR_RMODE) != 0, 0)) rt_fpcr_directed(c);
     uint64_t cur, want;
     __asm__ volatile("mrs %0, fpcr" : "=r"(cur));
     want = (cur & ~((1ull << 24) | (3ull << 22))) | (c->fpcr & (1ull << 24));
@@ -67,6 +73,7 @@ static inline void rt_fpcr_sync(const Cpu *c) {
 // so it is set wherever FPCR or the host FP context changes: MSR FPCR (recomp/lifter.py), rt_call (thread and fiber
 // entry, host code calling guest code), fiber resume (runtime/kernel.c fiber_resumed; fibers keep their own MXCSR).
 static inline void rt_fpcr_sync(const Cpu *c) {
+    if (__builtin_expect((c->fpcr & RT_FPCR_RMODE) != 0, 0)) rt_fpcr_directed(c);
     unsigned cur = __builtin_ia32_stmxcsr();
     unsigned want = (cur & ~0xE040u) | (c->fpcr & (1u << 24) ? 0x8040u : 0);   // FTZ 0x8000, DAZ 0x40, RC 0x6000
     if (cur != want) __builtin_ia32_ldmxcsr(want);
@@ -91,10 +98,27 @@ void fnprof_hit(uint64_t addr, uint64_t lr, uint64_t x0);
 #define LD16(a) (*(const u16u *)(uintptr_t)(a))
 #define LD32(a) (*(const u32u *)(uintptr_t)(a))
 #define LD64(a) (*(const u64u *)(uintptr_t)(a))
-#define ST8(a, v)  (*(u8a *)(uintptr_t)(a) = (uint8_t)(v))
-#define ST16(a, v) (*(u16u *)(uintptr_t)(a) = (uint16_t)(v))
-#define ST32(a, v) (*(u32u *)(uintptr_t)(a) = (uint32_t)(v))
-#define ST64(a, v) (*(u64u *)(uintptr_t)(a) = (uint64_t)(v))
+// Page marks (core/memory/memory_marks.c, MKW_PAGE_MARKS): every store of lifted code sets the byte of each 4 KiB
+// guest page it writes in a table at RT_MARKS_BASE, one byte per page below RT_ADDRESS_LIMIT, after the store; the
+// write tracking reads and clears them instead of asking the OS (GetWriteWatch, PAGEMAP_SCAN). After the store, so a
+// reader that clears a mark and then copies the page never misses it: a store the copy missed marks the page again.
+// The idea is Longshot's (builder/rt/a64.h A64_MARK; GPL-3.0, the idea only: docs/project/research.md).
+#define RT_MARKS_BASE 0x500000000000ull
+#define RT_MARK(a) (((uint8_t *)(uintptr_t)RT_MARKS_BASE)[(uint64_t)(a) >> 12] = 1)
+// The pages of the first and the last byte of an n-byte store at a
+#define RT_MARK_N(a, n) (RT_MARK(a), RT_MARK((a) + (n) - 1))
+// Expressions (statement expressions), as the plain stores were: host code uses them inside comma expressions.
+#define ST_MARKED(T, a, v, n)                                                              \
+    ({                                                                                     \
+        uint64_t st_a_ = (uint64_t)(a);                                                    \
+        *(T *)(uintptr_t)st_a_ = (v);                                                      \
+        RT_MARK_N(st_a_, n);                                                               \
+        (void)0;                                                                           \
+    })
+#define ST8(a, v) ({ uint64_t st_a_ = (uint64_t)(a); *(u8a *)(uintptr_t)st_a_ = (uint8_t)(v); RT_MARK(st_a_); (void)0; })
+#define ST16(a, v) ST_MARKED(u16u, a, (uint16_t)(v), 2)
+#define ST32(a, v) ST_MARKED(u32u, a, (uint32_t)(v), 4)
+#define ST64(a, v) ST_MARKED(u64u, a, (uint64_t)(v), 8)
 
 // ---- exclusive monitor (emulated with compare-and-swap)
 #define EXCL(N, T)                                                                         \
@@ -108,14 +132,17 @@ void fnprof_hit(uint64_t addr, uint64_t lr, uint64_t x0);
         if (c->excl_addr != a) return 1;                                                   \
         c->excl_addr = ~0ull;                                                              \
         T expected = (T)c->excl_val;                                                       \
-        return !__atomic_compare_exchange_n((T *)(uintptr_t)a, &expected, (T)v, 0,         \
-                                            __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);           \
+        int fail = !__atomic_compare_exchange_n((T *)(uintptr_t)a, &expected, (T)v, 0,     \
+                                                __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);       \
+        RT_MARK(a);                                                                        \
+        return fail;                                                                       \
     }                                                                                      \
     static inline uint64_t lda##N(uint64_t a) {                                            \
         return __atomic_load_n((T *)(uintptr_t)a, __ATOMIC_ACQUIRE);                       \
     }                                                                                      \
     static inline void stl##N(uint64_t a, uint64_t v) {                                    \
         __atomic_store_n((T *)(uintptr_t)a, (T)v, __ATOMIC_RELEASE);                       \
+        RT_MARK(a);                                                                        \
     }
 EXCL(8, uint8_t)
 EXCL(16, uint16_t)
@@ -136,8 +163,10 @@ static inline uint32_t stxp128(Cpu *c, uint64_t a, uint64_t lo, uint64_t hi) {
     c->excl_addr = ~0ull;
     __uint128_t expected = ((__uint128_t)c->excl_val_hi << 64) | c->excl_val;
     __uint128_t v = ((__uint128_t)hi << 64) | lo;
-    return !__atomic_compare_exchange_n((__uint128_t *)(uintptr_t)a, &expected, v, 0, __ATOMIC_SEQ_CST,
-                                        __ATOMIC_SEQ_CST);
+    int fail = !__atomic_compare_exchange_n((__uint128_t *)(uintptr_t)a, &expected, v, 0, __ATOMIC_SEQ_CST,
+                                            __ATOMIC_SEQ_CST);
+    RT_MARK(a);
+    return fail;
 }
 
 // ---- LSE atomics (ARMv8.1; the A57 lacks them, the SDK carries them behind a CPU feature check).
@@ -147,24 +176,28 @@ static inline uint32_t stxp128(Cpu *c, uint64_t a, uint64_t lo, uint64_t hi) {
         T o = __atomic_load_n((T *)(uintptr_t)a, __ATOMIC_RELAXED);                        \
         while (!__atomic_compare_exchange_n((T *)(uintptr_t)a, &o, (S)o > (S)v ? o : v, 1, \
                                             __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {}        \
+        RT_MARK(a);                                                                        \
         return o;                                                                          \
     }                                                                                      \
     static inline T atomic_smin##N(uint64_t a, T v) {                                      \
         T o = __atomic_load_n((T *)(uintptr_t)a, __ATOMIC_RELAXED);                        \
         while (!__atomic_compare_exchange_n((T *)(uintptr_t)a, &o, (S)o < (S)v ? o : v, 1, \
                                             __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {}        \
+        RT_MARK(a);                                                                        \
         return o;                                                                          \
     }                                                                                      \
     static inline T atomic_umax##N(uint64_t a, T v) {                                      \
         T o = __atomic_load_n((T *)(uintptr_t)a, __ATOMIC_RELAXED);                        \
         while (!__atomic_compare_exchange_n((T *)(uintptr_t)a, &o, o > v ? o : v, 1,       \
                                             __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {}        \
+        RT_MARK(a);                                                                        \
         return o;                                                                          \
     }                                                                                      \
     static inline T atomic_umin##N(uint64_t a, T v) {                                      \
         T o = __atomic_load_n((T *)(uintptr_t)a, __ATOMIC_RELAXED);                        \
         while (!__atomic_compare_exchange_n((T *)(uintptr_t)a, &o, o < v ? o : v, 1,       \
                                             __ATOMIC_SEQ_CST, __ATOMIC_RELAXED)) {}        \
+        RT_MARK(a);                                                                        \
         return o;                                                                          \
     }
 ATOMIC_MINMAX(8, uint8_t, int8_t)

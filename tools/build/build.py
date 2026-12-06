@@ -321,7 +321,8 @@ def defaults_glue(exefs: Path, romfs: Path, dist: bool) -> str:
 
 
 # What the game code library calls in the runtime (runtime/cpu/cpu.h): the executable exports them.
-RT_EXPORTS = ("rt_dispatch", "rt_sj_owner", "rt_svc", "rt_udf", "rt_ticks", "rt_spin_gate", "fnprof_hit")
+RT_EXPORTS = ("rt_dispatch", "rt_sj_owner", "rt_svc", "rt_udf", "rt_ticks", "rt_spin_gate", "fnprof_hit",
+              "rt_fpcr_directed")
 
 
 def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str], dist: Path | None,

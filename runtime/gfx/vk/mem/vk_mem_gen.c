@@ -173,6 +173,7 @@ void gen_lock_s(void) {
 static void written_stamp(uint64_t addr, uint64_t size, int cpu) {
     if (!size || nvn_gpu_only(addr)) return;
     uint64_t lo = addr & ~0xfffull, hi = (addr + size + 0xfff) & ~0xfffull;
+    mem_marks_covered(lo, hi - lo);
     if (plat_mutex_trylock(&gen_lock)) {
         gen_drain();
         stamp_range(lo, hi, ++gen_now, cpu);
@@ -419,6 +420,7 @@ void ww_log(uint64_t frame) {
                "or mapping change %llu, refused %llu",
                (unsigned long long)frame, wc / wf, wb / wf / 1048576.0, qpc_ms(wt) / wf, dc / wf, wp / wf, qpc_ms(dt) / wf,
                fz * 2.0, (unsigned long long)ff, (unsigned long long)ft, (unsigned long long)fo, (unsigned long long)nr);
+    mem_marks_log();   // MKW_PAGE_MARKS=check: the pages written with no mark
 }
 
 // --probe-vkexec: volatile peeks, peeks that went on past a full answer, promotions since the start; regions volatile

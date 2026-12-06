@@ -143,7 +143,7 @@ void vk_exec_frame_log(const tex_t *p, uint64_t frame) {
     }
     rt_log("frame %llu: submits %llu passes %llu draws %llu/%llu clears %llu copies %llu dispatches %llu; present %p "
            "%ux%u/%#x written %d; feedback draws %llu barriers %llu restarts %llu layouts %llu; depth optimal passes %llu "
-           "restarts %llu; skips off %llu scissor %llu "
+           "restarts %llu (not: feedback %llu sampled %llu); skips off %llu scissor %llu "
            "program %llu no-vs %llu shader-missing %llu pipe-wait %llu pipe-failed %llu mesh %llu; CPU-built indices: "
            "byte %llu quads %llu line loops %llu, %llu bytes; block-linear texel boxes %llu bytes; targets%s",
            (unsigned long long)frame, (unsigned long long)f->submits,
@@ -152,6 +152,7 @@ void vk_exec_frame_log(const tex_t *p, uint64_t frame) {
            p ? (const void *)p->mem : NULL, p ? p->d.width : 0, p ? p->d.height : 0, p ? (uint32_t)p->d.format : 0,
            hit, (unsigned long long)f->fb_draws, (unsigned long long)f->fb_barriers, (unsigned long long)f->fb_restarts,
            (unsigned long long)f->fb_layouts, (unsigned long long)f->dopt_passes, (unsigned long long)f->dopt_restarts,
+           (unsigned long long)f->dopt_fbl, (unsigned long long)f->dopt_sampled,
            (unsigned long long)f->skip[0], (unsigned long long)f->skip[1],
            (unsigned long long)f->skip[2], (unsigned long long)f->skip[3], (unsigned long long)f->skip[4],
            (unsigned long long)f->skip[5], (unsigned long long)f->skip[6], (unsigned long long)f->skip[7],
@@ -289,8 +290,11 @@ void vk_exec_pass_begin(VkExec *ex) {
     const VkExecTarget *dt = &ex->depth;
     VkImage dwant = VK_NULL_HANDLE;
     if (vk_ctx()->depth_layout && RT_KNOB_ON(vk_ctx()->depth_layout) && (ex->pass_depth || ex->pass_stencil) &&
-        dt->image && dt->img && !(fbl >> 8 & 1) && !dt->img->depth_sampled && !has_image(want, nwant, dt->image))
-        dwant = dt->image;
+        dt->image && dt->img) {
+        if (fbl >> 8 & 1) vk_exec_frame.dopt_fbl++;
+        else if (dt->img->depth_sampled) vk_exec_frame.dopt_sampled++;
+        else if (!has_image(want, nwant, dt->image)) dwant = dt->image;
+    }
     barrier_to(ex, want, wasp, nwant, 1, dwant, dwant ? dt->img->aspect : 0);   // passes, clears, copies and dispatches see each other's results
     if (dwant) vk_exec_frame.dopt_passes++;
     ex->fbl_mask = fbl;

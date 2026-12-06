@@ -47,6 +47,9 @@ int storage_texels(const tex_t *t, const Region *g, const NVNcopyRegion *r, uint
                            (uint32_t)g->hb, t->mem, mem + (size_t)z * g->img, g->row, !write))
             return 0;
     }
+    // A host write into the guest's memory, which the OS's write watch sees: the page marks must too (memory_marks.c;
+    // the GPU's renders written back here were 7680 of the ~14000 unmarked pages a check window, dshot0 06/12/2026)
+    if (write) mem_mark((uint64_t)(uintptr_t)t->mem, t->L.size);
     return 1;
 }
 

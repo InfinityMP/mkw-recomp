@@ -170,6 +170,12 @@ uint64_t mem_written_pages(uint64_t addr, uint64_t size, uint64_t *pages, uint64
                                                            // past max stays reported next time). The range must lie
                                                            // inside the stack/heap block or the alias region
                                                            // (write watch); otherwise returns UINT64_MAX
+void mem_mark(uint64_t addr, uint64_t n);                  // host code wrote [addr, addr+n) of the guest's memory:
+                                                           // its pages count as written (RT_MARK, memory_marks.c);
+                                                           // the lifted code's own stores mark themselves
+void mem_marks_covered(uint64_t addr, uint64_t n);         // a write the replay's generation table took: no mark
+                                                           // (check mode marks it, to count only the others)
+void mem_marks_log(void);                                  // check mode: the misses since the last call
 uint64_t mem_written_peek(uint64_t addr, uint64_t size, uint64_t *pages, uint64_t max);
                                                            // the same without the reset: the bits stay for the next
                                                            // mem_written_pages (verify checks only)

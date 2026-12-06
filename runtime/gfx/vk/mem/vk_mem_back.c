@@ -121,6 +121,7 @@ static void placed_release(VkCtx *c, PoolRec *r) {
     if (p_unmap2(c->device, &ui) != VK_SUCCESS || !plat_mem_replace_anon(r->import_lo, n))
         rt_fatal("vk: pool %#llx: placed map could not be undone", (unsigned long long)r->import_lo);
     memcpy((void *)(uintptr_t)r->import_lo, keep, n);
+    mem_mark(r->import_lo, n);   // fresh pages written by the host: the OS's write watch sees them (memory_marks.c)
     free(keep);
     __atomic_sub_fetch(&placed_n, 1, __ATOMIC_RELAXED), __atomic_sub_fetch(&placed_bytes, (int64_t)n, __ATOMIC_RELAXED);
 }

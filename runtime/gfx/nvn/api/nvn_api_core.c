@@ -64,6 +64,7 @@ static void ov_memcpy(Cpu *c) {
     uint64_t dst = arg_x(c, 0), src = arg_x(c, 1), n = arg_x(c, 2);
     if (n >= 1024) gfx_backend()->guest_read(src, n);
     memmove((void *)(uintptr_t)dst, (const void *)(uintptr_t)src, n);
+    mem_mark(dst, n);   // the lifted code's stores mark their pages; this copy runs on the host (memory_marks.c)
     ret_x(c, dst);
 }
 HOST_OVERRIDE("memcpy", ov_memcpy);
