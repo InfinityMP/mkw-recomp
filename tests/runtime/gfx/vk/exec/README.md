@@ -14,4 +14,5 @@ Tests of [`runtime/gfx/vk/exec/`](../../../../../runtime/gfx/vk/exec/), mirrored
 | `test_vk_exec_rt.py` | The target history of runtime/gfx/vk/exec/vk_exec_rt.c (tfr_note, tfr_recent), cut from the source: whether a draw's target was rendered recently enough that skipping the draw while its pipeline builds costs nothing. |
 | `test_vk_exec_view.py` | Sampled and storage image views of runtime/gfx/vk/exec/vk_exec_view.c (get_view), cut from the real source with vkCreateImageView printing the view it is asked for (format, type, levels, layers, the usage it narrows to): |
 | `test_vk_exec_xfer.py` | Texture copy regions of runtime/gfx/vk/exec/vk_exec_xfer.c, cut from the real source with the texture formats and images scripted: |
+| `test_vk_mesh_cs.py` | Which form task/mesh draws take (runtime/gfx/vk/exec/vk_mesh_cs.c vk_mesh_cs_on), cut from the source with the device's driver and features given on the command line: |
 | `test_vk_temporal.py` | Sizes the temporal upscaler (DLSS, FSR) works with in runtime/gfx/vk/exec/vk_temporal.c, cut from the real source (functions, and the sections of run_upscaler and dlss_feature between their comments): |
