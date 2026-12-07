@@ -12,3 +12,4 @@ Tests of [`runtime/core/`](../../../runtime/core/), mirrored from the source tre
 | [hacks/](hacks/) | Tests of `runtime/core/hacks/` |
 | [kernel/](kernel/) | Tests of `runtime/core/kernel/` |
 | [memory/](memory/) | Tests of `runtime/core/memory/` |
+| [presence/](presence/) | Tests of `runtime/core/presence/` |
