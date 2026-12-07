@@ -58,7 +58,7 @@ using kit::Pad;
 // The kit's bakes are made at 1080 lines at most: a larger picture draws them scaled up. Every bake is in the menu's
 // atlas, a texture of the game's GPU for as long as the game runs; at 1.5 it would be four times the memory.
 constexpr float kMaxBake = 1.0f;
-constexpr int kMaxAtlas = 4096; // with a system font merged in: past this, without it
+constexpr int kMaxAtlas = 4096; // retry with smaller bakes to keep the glyphs within this size
 
 struct Host {
     std::atomic<int> native{-1};          // shell_native(), asked once (the window thread reads it)
@@ -267,7 +267,15 @@ void overlay_fonts(float scale) {
     H.fonts = shell::AddMenuFonts(atlas, scale, true, &H.keep, kMaxBake);
     // built here, to know its size (the back end takes the pixels of an atlas that is built as they are)
     bool built = H.fonts && atlas->Build();
-    if (built && H.keep.merged && (atlas->TexWidth > kMaxAtlas || atlas->TexHeight > kMaxAtlas)) {
+    const auto oversized = [atlas] { return atlas->TexWidth > kMaxAtlas || atlas->TexHeight > kMaxAtlas; };
+    if (!built || oversized()) {
+        rt_log("overlay: trying smaller font bakes to fit the atlas");
+        kit::FreeFonts(H.fonts);
+        menu_look_fonts(scale); // the atlas again, as the menu left it
+        H.fonts = shell::AddMenuFonts(atlas, scale, true, &H.keep, shell::kCompactBakeScale);
+        built = H.fonts && atlas->Build();
+    }
+    if (built && H.keep.merged && oversized()) {
         rt_log("overlay: the font atlas with the system's font is %d x %d: without it", atlas->TexWidth, atlas->TexHeight);
         kit::FreeFonts(H.fonts);
         menu_look_fonts(scale); // the atlas again, as the menu left it
@@ -286,6 +294,8 @@ void overlay_fonts(float scale) {
     if (H.fonts) rt_log("overlay: fonts at %.2f for menu language %s, the menu's atlas is %d x %d", H.fonts->bake_scale, H.keep.lang, atlas->TexWidth, atlas->TexHeight);
     else rt_log("overlay: its fonts could not be made: the classic menu instead");
 }
+
+void overlay_fonts_uploaded(void) { shell::ReleaseFontFiles(&H.keep); }
 
 int overlay_frame(const MenuTarget *t, int open_now) {
     if (!Native() || !H.fonts) return 0;
