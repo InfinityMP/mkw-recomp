@@ -3817,7 +3817,7 @@ def main():
     sys.path.insert(0, str(ROOT / "tools/i18n"))
     import catalog
 
-    changed = 0
+    changed, hindi = 0, 0
     langs = sorted({lang for t in T.values() for lang in t})
     for lang in langs:
         path = I18N / f"{lang}.po"
@@ -3826,8 +3826,15 @@ def main():
             if not e.msgstr and lang in T.get(e.ctx, {}):   # only empty ones: never a translator's words
                 e.msgstr = T[e.ctx][lang].replace('"', '\\"')
                 changed += 1
+                hindi += lang == "hi"
         catalog.write(path, header, entries)
     print(f"filled {changed} empty entries")
+    if hindi:
+        # neither the game nor ImGui shapes Devanagari: a Hindi text's syllables must be in i18n/syllables/hi.tsv and
+        # its fonts, or the build and the setup stop on them (#1115's gate failed once on its new Hindi texts)
+        import subprocess
+
+        subprocess.run(["uv", "run", str(ROOT / "tools/i18n/devanagari_font.py")], check=True)
 
 
 if __name__ == "__main__":
