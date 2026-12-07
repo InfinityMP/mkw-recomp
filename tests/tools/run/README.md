@@ -7,4 +7,5 @@ Tests of [`tools/run/`](../../../tools/run/), mirrored from the source tree ([te
 | File | What it checks |
 |---|---|
 | `test_framesim.py` | tools/run/framesim.py on a synthetic trace with a known answer: a serial pipeline (the game waits for the GPU to finish its frame before the next) is given back as measured with nothing changed, and making the replay free or letting the GPU start with the replay shortens it by what the arithmetic says. |
+| `test_job.py` | tools/run/job.sh without the host's job runner, with systemctl and systemd-run stood in on PATH: |
 | `test_overlap.py` | The frame-time model of tools/run/overlap.py on synthetic perf windows with a known answer: a window where the replay follows the GPU reads as serial and gains the wait back, a paced window is left out, and a window bound by the presenting thread's own work gains nothing. |
