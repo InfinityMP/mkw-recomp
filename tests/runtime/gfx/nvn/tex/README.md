@@ -7,3 +7,4 @@ Tests of [`runtime/gfx/nvn/tex/`](../../../../../runtime/gfx/nvn/tex/), mirrored
 | File | What it checks |
 |---|---|
 | `test_tex_deswizzle.py` | The block-linear copies of runtime/gfx/nvn/tex/tex_deswizzle.c (nvn_bl_offset, tex_bl_copy), cut from the real source and checked byte by byte against a reference written here from the layout's description: |
+| `test_tex_par.py` | The texture worker pool of runtime/gfx/nvn/tex/tex_par.c (tex_par_for, tex_par_threads, MKW_TEX_PAR), cut from the real source and run on real threads (pthreads, or Win32's on Windows): |
