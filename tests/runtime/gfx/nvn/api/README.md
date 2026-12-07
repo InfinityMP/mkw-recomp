@@ -9,3 +9,4 @@ Tests of [`runtime/gfx/nvn/api/`](../../../../../runtime/gfx/nvn/api/), mirrored
 | `test_nvn_api_cmd.py` | The command-buffer recording of runtime/gfx/nvn/api/nvn_api_cmd.c, cut from the real source with the guest CPU's arguments, the recording copies' index and the recording buffer's allocator scripted: |
 | `test_nvn_api_core.py` | Memory pools and device properties of runtime/gfx/nvn/api/nvn_api_core.c, cut from the source with the back end, the pool index and the platform's memory stubbed to count: |
 | `test_nvn_api_obj.py` | The window's present interval of runtime/gfx/nvn/api/nvn_api_obj.c, cut from the source with the log counted: |
+| `test_nvn_dstk.py` | Draw call stacks (runtime/gfx/nvn/api/nvn_dstk.c, ctl "drawstacks N"), the whole file built with a model guest stack: |
