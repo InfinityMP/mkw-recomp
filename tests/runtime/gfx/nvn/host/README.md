@@ -12,3 +12,4 @@ Tests of [`runtime/gfx/nvn/host/`](../../../../../runtime/gfx/nvn/host/), mirror
 | `test_gfx_shader.py` | The checks of runtime/gfx/nvn/host/gfx_shader.c on the prepared shader cache, cut from the real source: |
 | `test_gfx_spirv_img.c` | The program `test_gfx_spirv_img.py` builds |
 | `test_gfx_spirv_img.py` | Integer-image shader variants: synthetic SPIR-V, production C, no game or GPU. |
+| `test_gfx_window_sdl.py` | The window decisions of runtime/gfx/nvn/host/gfx_window_sdl.c, cut from the real source against a scripted SDL: |
