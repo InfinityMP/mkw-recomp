@@ -174,7 +174,11 @@ int SDLCALL Worker(void *) {
 
 // SDL's audio thread: the next samples, while the page is there.
 void SDLCALL Feed(void *, SDL_AudioStream *stream, int additional, int) {
-    if (SDL_GetTicks() - S.heartbeat.load() > kHeartbeatMs) {
+    // the heartbeat before the clock: the UI thread may store a newer one between the two reads, which is no page gone
+    // (an unsigned now - heartbeat would wrap around and stop a preview that plays)
+    const uint64_t beat = S.heartbeat.load();
+    const uint64_t now = SDL_GetTicks();
+    if (now > beat && now - beat > kHeartbeatMs) {
         S.stale = true;
         return; // nothing queued: the output plays silence
     }
