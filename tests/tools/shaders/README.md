@@ -7,5 +7,9 @@ Tests of [`tools/shaders/`](../../../tools/shaders/), mirrored from the source t
 | File | What it checks |
 |---|---|
 | `test_extract.py` | The pieces of tools/shaders/extract.py that carry a program's data beyond its code, over model control sections and code blobs, and the SARC reader the resolution overlay shares: |
+| `test_flow_check.py` | tools/shaders/flow_check.py's run (main) over a model index.csv, with each program's check and the worker pool stubbed: |
+| `test_glsl_cpu.py` | tools/shaders/glsl_cpu.py runs a model translated fragment shader on the CPU for one pixel, with the constant bank of a model MKW_DUMP_UBO dump: |
+| `test_glsl_hash.py` | tools/shaders/glsl_hash.py's census (main) over a model build/shaders/index.csv, with the translation of each program and the worker pool stubbed: |
 | `test_pack.py` | tools/shaders/pack.py: spirv/shaders.pack, the one file the boot prewarm reads every program from. |
+| `test_retry_shas.py` | tools/shaders/retry_shas.py's rows of build/spirv/failed.tsv (update_failed, with_reason) over a model file: |
 | `test_translate_base.py` | translate.py --base: an update's pass beside the played version's spirv/ (tools/prepare/shaderstep.py, --next). |
