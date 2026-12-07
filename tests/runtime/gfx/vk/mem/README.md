@@ -14,6 +14,7 @@ Tests of [`runtime/gfx/vk/mem/`](../../../../../runtime/gfx/vk/mem/), mirrored f
 | `test_vk_mem_prio.py` | Pieces of runtime/gfx/vk/mem/vk_mem_prio.c, cut from the source: |
 | `test_vk_mem_shadow.py` | A pool's shadow copy (runtime/gfx/vk/mem/vk_mem_shadow.c shadow_pool), cut from the source with VMA, the locks and the memory report stubbed to record what they were asked: |
 | `test_vk_mem_shadow_nc.py` | Where the shadow's memory comes from (runtime/gfx/vk/mem/vk_mem_shadow_nc.c), the whole file built with the device's memory types given on the command line: |
+| `test_vk_mem_spill.py` | The spill sweep of runtime/gfx/vk/mem/vk_mem_spill.c (eligible, spill_step, sweep_main), cut from the real source over a scripted pool index, clock and memory_spill.c: |
 | `test_vk_mem_upload.py` | Lock order and deferred destruction of runtime/gfx/vk/mem/vk_mem_upload.c, cut from the source with the upload lock and the sparse binds stubbed to record what ran in which order: |
 | `test_vk_mem_wback.py` | GPU writes into shadow pools coming back to guest memory (runtime/gfx/vk/mem/vk_mem_wback.c vk_gpu_written, vk_mem_gpu_may_write), cut from the source with one shadow pool over a host buffer standing for guest memory: |
 | `test_vk_memory.py` | The pool census of the "mem: vram" line (runtime/gfx/vk/mem/vk_memory.c vk_pool_census_log), cut from the source over a model pool index: |
