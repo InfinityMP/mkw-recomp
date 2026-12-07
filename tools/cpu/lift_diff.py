@@ -190,6 +190,7 @@ def main() -> None:
     for w in (0xD65F0BFF, 0xD65F0FFF):  # RETAA, RETAB
         if lift.lift(w, CODE).kind != "ret":
             sys.exit(f"{w:#010x} is not lifted as ret")
+    (ROOT / "scratchpad").mkdir(exist_ok=True)  # ignored by git: a fresh checkout (the CI's) has none
     with tempfile.TemporaryDirectory(dir=ROOT / "scratchpad") as tmp:
         lib = build(cases, Path(tmp))
         per, fails = {}, 0
