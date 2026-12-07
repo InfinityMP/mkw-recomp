@@ -8,3 +8,4 @@ Tests of [`runtime/sdk/`](../../../runtime/sdk/), mirrored from the source tree 
 |---|---|
 | [fs/](fs/) | Tests of `runtime/sdk/fs/` |
 | [ov/](ov/) | Tests of `runtime/sdk/ov/` |
+| [swkbd/](swkbd/) | Tests of `runtime/sdk/swkbd/` |
