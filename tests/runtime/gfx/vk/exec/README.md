@@ -6,4 +6,5 @@ Tests of [`runtime/gfx/vk/exec/`](../../../../../runtime/gfx/vk/exec/), mirrored
 
 | File | What it checks |
 |---|---|
+| `test_vk_exec.py` | The game's queues taking turns inside one submission in runtime/gfx/vk/exec/vk_exec.c (OP_QUEUE), cut from the real source with a replay state of the fields it names: |
 | `test_vk_exec_ops.py` | Compute dispatch and push-constant pieces of runtime/gfx/vk/exec/vk_exec_ops.c, cut from the real source with the command buffer and the texture cache scripted (each command printed): |
