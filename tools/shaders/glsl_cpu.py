@@ -14,7 +14,7 @@ src = Path(f"build/spirv/{key}.glsl").read_text()
 body = src[src.index("void main() {") + len("void main() {"):src.rindex("}")]
 text = Path(passes).read_text()
 blk = text[text.index(label):]
-blk = blk[:blk.index("\npass ", 10)] if "\npass " in blk[10:] else blk
+blk = blk[:blk.index("\npass ", 10) + 1] if "\npass " in blk[10:] else blk   # with its last line's \n: a bank's rows end in one
 ubos = {}
 for m in re.finditer(r"fs ubo c(\d+) addr \S+ size \S+\n((?:      .*\n)+)", blk):
     vals = {}
