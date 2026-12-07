@@ -10,6 +10,7 @@ Tests of [`tools/run/`](../../../tools/run/), mirrored from the source tree ([te
 | `test_cpu_share.py` | tools/run/cpu_share.py's profile window and sample kinds, with `perf script` scripted: |
 | `test_framesim.py` | tools/run/framesim.py on a synthetic trace with a known answer: a serial pipeline (the game waits for the GPU to finish its frame before the next) is given back as measured with nothing changed, and making the replay free or letting the GPU start with the replay shortens it by what the arithmetic says. |
 | `test_job.py` | tools/run/job.sh without the host's job runner, with systemctl and systemd-run stood in on PATH: |
+| `test_memwatch.py` | tools/run/memwatch.py, the memory census by zone of a running game, over a model /proc/PID/smaps, fdinfo and run log: |
 | `test_offcpu.py` | tools/run/offcpu.py's wait census (waits) over a model `perf script` of context switches and their stacks: |
 | `test_overlap.py` | The frame-time model of tools/run/overlap.py on synthetic perf windows with a known answer: a window where the replay follows the GPU reads as serial and gains the wait back, a paced window is left out, and a window bound by the presenting thread's own work gains nothing. |
 | `test_recseq.py` | tools/run/recseq.py, the repetition census of MKW_REC_DUMP's big submits, over dumps written here in its format (MKWSEQ1, the op names, then SUB1 records of {u32 op, u32 size, payload}): |
