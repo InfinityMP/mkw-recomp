@@ -6,4 +6,5 @@ Tests of [`runtime/core/diag/`](../../../../runtime/core/diag/), mirrored from t
 
 | File | What it checks |
 |---|---|
+| `test_frames.py` | The per-present rows of MKW_FRAMES (runtime/core/diag/frames.c frames_row), cut from the source with the clocks and the file stood in: |
 | `test_perf.py` | The A/B switches (runtime/core/diag/perf.c rt_ab, rt_knob), cut from the source with the clocks stubbed: |
