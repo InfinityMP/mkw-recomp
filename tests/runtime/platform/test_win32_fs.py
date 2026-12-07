@@ -21,6 +21,7 @@ import tempfile
 import pytest
 
 import srccut
+import winenv
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "runtime/platform/win32_fs.c"
@@ -82,8 +83,7 @@ def run(exe: Path, runner: list[str], *args: str) -> str:
         r = srccut.run(exe, *args)
         assert r.returncode == 0, r.stderr
         return r.stdout.strip()
-    env = {**os.environ, "WINEPREFIX": str(ROOT / "build/test-cache/wine"), "WINEDEBUG": "-all", "DISPLAY": "",
-           "WAYLAND_DISPLAY": "", "WINEDLLOVERRIDES": "mscoree,mshtml=;winemenubuilder.exe=d"}  # fmt: skip
+    env = {**os.environ, **winenv.wine_env()}
     # Wine's first process can start services that inherit a capture pipe: files do not wait for them
     with tempfile.TemporaryFile() as out:
         win = ["Z:" + a.replace("/", "\\") if a.startswith("/") else a for a in args]

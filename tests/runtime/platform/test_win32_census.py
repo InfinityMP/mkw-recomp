@@ -22,6 +22,7 @@ import tempfile
 import pytest
 
 import srccut
+import winenv
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "runtime/platform/win32_census.c"
@@ -87,8 +88,7 @@ def out(tmp_path_factory: pytest.TempPathFactory, runner: list[str]) -> dict[str
                        cc=None if runner == [] else str(MINGW))  # fmt: skip
     env = dict(os.environ)
     if runner:
-        env.update(WINEPREFIX=str(ROOT / "build/test-cache/wine"), WINEDEBUG="-all", DISPLAY="", WAYLAND_DISPLAY="",
-                   WINEDLLOVERRIDES="mscoree,mshtml=;winemenubuilder.exe=d")  # fmt: skip
+        env.update(winenv.wine_env())
     # Wine's first process can start services that inherit a capture pipe: a file does not wait for them
     with tempfile.TemporaryFile() as f:
         p = subprocess.run([*runner, str(exe)], env=env, stdout=f, stderr=subprocess.DEVNULL, timeout=120)

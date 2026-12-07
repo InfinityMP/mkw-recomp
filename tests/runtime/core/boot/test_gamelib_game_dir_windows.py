@@ -16,6 +16,8 @@ from pathlib import Path
 import probe_build  # tests/launcher: the hang guard of the Windows probe builds
 import pytest
 
+import winenv
+
 ROOT = Path(__file__).resolve().parents[4]
 WINDOWS_LIMIT = 131  # MAX_PATH (260), less the NUL and 128 UTF-16 units for derived runtime filenames
 
@@ -57,8 +59,7 @@ def windows_build(tmp_path_factory: pytest.TempPathFactory) -> WindowsProbe:
         if not wine:
             pytest.skip("Wine is needed to execute the Windows selector on this host")
         runner = [wine]
-        env.update(WINEPREFIX=str(ROOT / "build/test-cache/wine"), WINEDEBUG="-all", DISPLAY="", WAYLAND_DISPLAY="",
-                   WINEDLLOVERRIDES="mscoree,mshtml=;winemenubuilder.exe=d")
+        env.update(winenv.wine_env())
     cc = shutil.which("clang")
     if not cc or not mingw:
         pytest.skip("Clang and MinGW libraries are needed to compile the runtime's Windows C")

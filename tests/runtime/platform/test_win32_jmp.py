@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+import winenv
+
 ROOT = Path(__file__).resolve().parents[3]
 CC = ROOT / "build/win/llvm-mingw/bin/x86_64-w64-mingw32-clang"
 
@@ -24,9 +26,7 @@ def test_plat_jmp(tmp_path: Path) -> None:
          str(plat / "win32_jmp.c"), "-o", str(exe)],
         check=True,
     )
-    # one wine prefix kept in build/test-cache: a new one per run spent ~20 of the test's 23 s in wineboot (07/12/2026)
-    env = {"WINEDEBUG": "-all", "WINEPREFIX": str(ROOT / "build/test-cache/wine"), "PATH": "/usr/bin:/bin",
-           "WINEDLLOVERRIDES": "mscoree,mshtml=;winemenubuilder.exe=d"}
+    env = {"PATH": "/usr/bin:/bin", **winenv.wine_env()}
     r = subprocess.run(["wine", str(exe)], capture_output=True, text=True, timeout=120, env=env)
     assert r.returncode == 0, r.stdout + r.stderr
     assert r.stdout.strip().endswith("ok")
