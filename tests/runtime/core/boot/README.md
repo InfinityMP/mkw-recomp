@@ -18,5 +18,6 @@ Tests of [`runtime/core/boot/`](../../../../runtime/core/boot/), mirrored from t
 | `test_patches_hud_layouts.py` | The screen-edge HUD's reviewed layout classes (recomp/hud-classes-180.tsv) against the 1.8.0 layouts' signatures (recomp/hud-layouts-180.tsv) and the anchors in patches.c: every layout classified, anchors only in hud and menu layouts, signatures unambiguous where it matters, and the generated header up to date. |
 | `test_patches_list_masks.py` | The character and kart lists' capture masks on a wider output: the pane-matrix hook's sites and the real host_pane_matrix / host_ui_proj of patches.c over authored pane fixtures (names and numbers of 1.8.0's CharaSelect_00 and MachineSelect_00 layouts only); no game required. |
 | `test_patches_ui_capture.py` | Compile the real capture-mask classification with authored pane fixtures; no game required. |
+| `test_patches_ui_projection.py` | Regression tests for #197: shared UI projections fitted before all readers, per player viewport. |
 | `test_patches_vertplus.py` | Exercise the real race-FOV hook after aspect assignment, without an owned game. |
 | `test_patches_vertplus_gate.py` | Old generated game tables must not silently enable a tall crop with a newer runtime. |
