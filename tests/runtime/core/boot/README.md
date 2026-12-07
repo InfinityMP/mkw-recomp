@@ -6,6 +6,7 @@ Tests of [`runtime/core/boot/`](../../../../runtime/core/boot/), mirrored from t
 
 | File | What it checks |
 |---|---|
+| `test_game.py` | The frame rate and game clock of runtime/core/boot/game.c, cut from the real source and built with stubs for the game, the settings and the race state: |
 | `test_gamelib_game_dir.c` | The program `test_gamelib_game_dir.py` builds |
 | `test_gamelib_game_dir.py` | Installation selection survives launcher restarts and isolates settings and prepared-library discovery. |
 | `test_gamelib_game_dir_windows.py` | Windows installation selection must leave room below MAX_PATH for prepared files and save/cache paths. |
