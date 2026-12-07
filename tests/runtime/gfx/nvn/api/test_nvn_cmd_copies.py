@@ -290,7 +290,8 @@ def test_cache_takes_the_smallest_block_that_fits(exe: Path) -> None:
 
 def test_cache_off_keeps_nothing(exe: Path) -> None:
     out = run(exe, "cache", "0")
-    assert out[0] == "cap 0 made 0" and out[1] == "reused 0 hits 0 kept 0"
+    # hits and kept, not the address: the allocator may give the block it was just given back (Windows' heap does)
+    assert out[0] == "cap 0 made 0" and out[1].endswith(" hits 0 kept 0")
 
 
 def cap(kib: int) -> int:
