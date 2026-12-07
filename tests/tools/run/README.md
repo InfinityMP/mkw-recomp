@@ -12,5 +12,6 @@ Tests of [`tools/run/`](../../../tools/run/), mirrored from the source tree ([te
 | `test_job.py` | tools/run/job.sh without the host's job runner, with systemctl and systemd-run stood in on PATH: |
 | `test_offcpu.py` | tools/run/offcpu.py's wait census (waits) over a model `perf script` of context switches and their stacks: |
 | `test_overlap.py` | The frame-time model of tools/run/overlap.py on synthetic perf windows with a known answer: a window where the replay follows the GPU reads as serial and gains the wait back, a paced window is left out, and a window bound by the presenting thread's own work gains nothing. |
+| `test_summary.py` | tools/run/summary.py's one-screen summary of a run log (summary) over model logs: |
 | `test_why.py` | tools/run/why.sh, the gate the game-run shell scripts source, in a model tree (tools/run/why.sh, a stand-in tools/runner/need.py, build/cap) so its paths from BASH_SOURCE resolve there: |
 | `test_windows.py` | tools/run/windows.py, the bounded native Windows run, over a fake game process (its Popen replaced) on any system: |
