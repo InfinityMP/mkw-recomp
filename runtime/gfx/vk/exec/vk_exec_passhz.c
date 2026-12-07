@@ -7,7 +7,7 @@
 // against what was rendered without a barrier: at the first that meets (or that stores anywhere), the pass ends and begins again behind the
 // barrier (as a feedback loop does), and the targets are remembered, so the next pass on them gets its barrier at once.
 // Four players, in-run A/B (plain and inverted, RX 6700 XT, RADV): GPU -1.6 ms a frame.
-// On by default since 05/12/2026: GTX 1050 Ti in-run A/B neutral (w60hz: frame -0.14 ±0.18, GPU -0.34 ±0.9 ms, ~22 of
+// On by default since 05/12/2026: GTX 1050 Ti in-run A/B neutral (w60hz: frame -0.14 Â±0.18, GPU -0.34 Â±0.9 ms, ~22 of
 // ~170 pass barriers a frame left out, no restart) and race4pl replayed with and without identical (70 frames, 0.0000).
 // Images over a physical pool may share memory: any two different ones count as meeting. "census" keeps every barrier
 // and counts what would have happened.

@@ -8,7 +8,9 @@ the same pinned snapshot as totk-pc-recomp's tools/make_release_linux.py (MIT).
 Besides the sniper files, it adds under build/sysroot/usr/local what the SDK lacks, built with that same clang: zstd
 1.5.7 as a static library (the SDK has no zstd headers), the xxHash 0.8.3 header, and SDL 3.4.18 in place of the SDK's,
 which links X11, Wayland, PulseAudio, ALSA and libdecor directly (the Steam Runtime brings them, a desktop not always):
-ours loads them at run time, as SDL does by default, and needs only glibc. Every download pinned by sha256.
+ours loads them at run time, as SDL does by default, and needs only glibc. Khronos' Vulkan-Headers 1.4.368 go there too:
+the SDK's are 1.4.309, older than extensions the runtime names (VK_KHR_unified_image_layouts, 1.4.317). Every download
+pinned by sha256; a sysroot made before a pin changed is made again (STAMP names the sniper and the Vulkan headers).
 
 AArch64 (--arch aarch64, into build/sysroot-aarch64): Valve publishes no sniper for it, so the same glibc 2.31 comes
 from Debian 11 (bullseye) arm64: the packages of ARM_SEEDS and the libraries and headers they depend on, from the pinned
@@ -80,7 +82,8 @@ SDL_NEEDED = {
 MEMBERS = ["usr/include", "usr/lib/x86_64-linux-gnu", "usr/lib/gcc/x86_64-linux-gnu", "lib/x86_64-linux-gnu", "lib64",
            "usr/share/pkgconfig", "usr/share/wayland-protocols", "usr/bin/wayland-scanner", "usr/share/doc/libopus0",
            "usr/share/doc/libvpx6"]  # fmt: skip
-STAMP = SYSROOT / f".sniper-{SNIPER}"
+VK_HEADERS = PINS["vulkan-headers"][0].rsplit("/", 1)[1].removesuffix(".tar.gz")
+STAMP = SYSROOT / f".sniper-{SNIPER}-vk-{VK_HEADERS}"
 
 
 TRIPLE = "x86_64-linux-gnu"
@@ -90,7 +93,7 @@ def use_arch(arch: str) -> None:
     """The sysroot the functions below work on (release.py reads SYSROOT and TRIPLE after this too)."""
     global SYSROOT, TRIPLE, STAMP
     SYSROOT, TRIPLE, _ = ARCHES[arch]
-    STAMP = SYSROOT / (f".sniper-{SNIPER}" if arch == "x86_64" else f".bullseye-{DEB_SNAPSHOT}")
+    STAMP = SYSROOT / ((f".sniper-{SNIPER}" if arch == "x86_64" else f".bullseye-{DEB_SNAPSHOT}") + f"-vk-{VK_HEADERS}")
 
 
 def cc() -> str:
@@ -110,6 +113,7 @@ def unpack_sniper() -> None:
             target = SYSROOT / os.readlink(p).lstrip("/")
             p.unlink()
             p.symlink_to(os.path.relpath(target, p.parent))
+    vulkan_headers()
 
 
 def add_deps() -> None:
@@ -291,6 +295,12 @@ def unpack_bullseye() -> None:
             target = base / os.readlink(p).lstrip("/")
             p.unlink()
             p.symlink_to(os.path.relpath(target, p.parent))
+    vulkan_headers()
+    vulkan_stub()
+
+
+def vulkan_headers() -> None:
+    """Khronos' Vulkan-Headers into usr/local/include, which clang reads before the system's usr/include."""
     inc = SYSROOT / "usr/local/include"
     inc.mkdir(parents=True, exist_ok=True)
     tmp = DL / "vulkan-headers"
@@ -302,7 +312,6 @@ def unpack_bullseye() -> None:
     for d in ("vulkan", "vk_video"):
         shutil.copytree(top / "include" / d, inc / d, dirs_exist_ok=True)
     shutil.rmtree(tmp)
-    vulkan_stub()
 
 
 def vulkan_stub() -> None:
