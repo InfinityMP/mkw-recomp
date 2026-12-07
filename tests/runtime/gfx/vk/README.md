@@ -8,6 +8,7 @@ Tests of [`runtime/gfx/vk/`](../../../../runtime/gfx/vk/), mirrored from the sou
 |---|---|
 | [device/](device/) | Tests of `runtime/gfx/vk/device/` |
 | [diag/](diag/) | Tests of `runtime/gfx/vk/diag/` |
+| [exec/](exec/) | Tests of `runtime/gfx/vk/exec/` |
 | [mem/](mem/) | Tests of `runtime/gfx/vk/mem/` |
 | [pipe/](pipe/) | Tests of `runtime/gfx/vk/pipe/` |
 | [tex/](tex/) | Tests of `runtime/gfx/vk/tex/` |
