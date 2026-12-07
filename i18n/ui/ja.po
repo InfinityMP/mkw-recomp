@@ -3822,6 +3822,46 @@ msgctxt "UI_GB_FAILED"
 msgid "The mod was not installed"
 msgstr "Modはインストールされませんでした"
 
+#. The Get Mods page: the category that shows only GameBanana's sounds (music and voices), listed with its mods and heard before installing
+msgctxt "UI_GB_KIND_SOUNDS"
+msgid "Sounds"
+msgstr "サウンド"
+
+#. The Get Mods page: a sound's audio preview, the label of its line in the sound's page
+msgctxt "UI_GB_PREVIEW"
+msgid "Preview"
+msgstr "プレビュー"
+
+#. The Get Mods page: the hint of the button that plays a sound's preview
+msgctxt "UI_GB_PREVIEW_PLAY"
+msgid "Play"
+msgstr "再生"
+
+#. The Get Mods page: the hint of the button that pauses a sound's preview
+msgctxt "UI_GB_PREVIEW_PAUSE"
+msgid "Pause"
+msgstr "一時停止"
+
+#. The Get Mods page: a sound's preview is being heard (a card's pill)
+msgctxt "UI_GB_PREVIEW_PLAYING"
+msgid "Playing"
+msgstr "再生中"
+
+#. The Get Mods page: a sound's preview is paused (a card's pill)
+msgctxt "UI_GB_PREVIEW_PAUSED"
+msgid "Paused"
+msgstr "一時停止中"
+
+#. The Get Mods page: a sound's preview is being downloaded (a card's pill)
+msgctxt "UI_GB_PREVIEW_LOADING"
+msgid "Loading..."
+msgstr "読み込み中..."
+
+#. The Get Mods page: a sound's preview could not be downloaded or read
+msgctxt "UI_GB_PREVIEW_FAILED"
+msgid "The preview could not be played"
+msgstr "プレビューを再生できませんでした"
+
 #. The in-game overlay: the first tab, with the game's picture, Continue and Quit game
 msgctxt "UI_OVERLAY_GAME"
 msgid "Game"

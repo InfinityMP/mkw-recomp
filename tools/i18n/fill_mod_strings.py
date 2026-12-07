@@ -3761,6 +3761,53 @@ T_RESTART = {
 
 T.update(T_RESTART)
 
+# Get Mods' GameBanana Sounds and their audio preview (#1115).
+_LANGS = ("ar", "ca", "de", "es", "es-419", "eu", "fr", "gl", "hi", "id", "it", "ja",
+          "ko", "nl", "pl", "pt", "pt-BR", "ru", "th", "tr", "uk", "vi", "zh-Hans", "zh-Hant")
+_SOUNDS = {
+    "UI_GB_KIND_SOUNDS": ("الأصوات", "Sons", "Sounds", "Sonidos", "Sonidos", "Soinuak", "Sons", "Sons",
+                          "ध्वनियाँ", "Suara", "Suoni", "サウンド", "사운드", "Geluiden", "Dźwięki", "Sons", "Sons",
+                          "Звуки", "เสียง", "Sesler", "Звуки", "Âm thanh", "声音", "聲音"),
+    "UI_GB_PREVIEW": ("معاينة", "Previsualització", "Vorschau", "Vista previa", "Vista previa", "Aurrebista",
+                      "Aperçu", "Vista previa", "पूर्वावलोकन", "Pratinjau", "Anteprima", "プレビュー", "미리 듣기",
+                      "Voorbeeld", "Podgląd", "Pré-visualização", "Prévia", "Предпрослушивание", "ตัวอย่าง",
+                      "Önizleme", "Попереднє прослуховування", "Nghe thử", "试听", "試聽"),
+    "UI_GB_PREVIEW_PLAY": ("تشغيل", "Reprodueix", "Abspielen", "Reproducir", "Reproducir", "Erreproduzitu",
+                           "Lire", "Reproducir", "चलाएँ", "Putar", "Riproduci", "再生", "재생", "Afspelen",
+                           "Odtwórz", "Reproduzir", "Reproduzir", "Воспроизвести", "เล่น", "Oynat", "Відтворити",
+                           "Phát", "播放", "播放"),
+    "UI_GB_PREVIEW_PAUSE": ("إيقاف مؤقت", "Pausa", "Pause", "Pausa", "Pausa", "Pausatu", "Pause", "Pausa",
+                            "रोकें", "Jeda", "Pausa", "一時停止", "일시 정지", "Pauzeren", "Pauza", "Pausa", "Pausar",
+                            "Пауза", "หยุดชั่วคราว", "Duraklat", "Пауза", "Tạm dừng", "暂停", "暫停"),
+    "UI_GB_PREVIEW_PLAYING": ("قيد التشغيل", "Reproduint", "Läuft", "Reproduciendo", "Reproduciendo",
+                              "Erreproduzitzen", "Lecture", "Reproducindo", "चल रहा है", "Diputar", "In riproduzione",
+                              "再生中", "재생 중", "Speelt af", "Odtwarzanie", "A reproduzir", "Reproduzindo",
+                              "Воспроизводится", "กำลังเล่น", "Çalıyor", "Відтворюється", "Đang phát", "播放中",
+                              "播放中"),
+    "UI_GB_PREVIEW_PAUSED": ("متوقف مؤقتًا", "En pausa", "Pausiert", "En pausa", "En pausa", "Pausatuta",
+                             "En pause", "En pausa", "रुका हुआ", "Dijeda", "In pausa", "一時停止中", "일시 정지됨",
+                             "Gepauzeerd", "Wstrzymano", "Em pausa", "Pausado", "На паузе", "หยุดชั่วคราว",
+                             "Duraklatıldı", "Призупинено", "Đã tạm dừng", "已暂停", "已暫停"),
+    "UI_GB_PREVIEW_LOADING": ("جارٍ التحميل...", "S'està carregant...", "Wird geladen...", "Cargando...",
+                              "Cargando...", "Kargatzen...", "Chargement...", "Cargando...", "लोड हो रहा है...",
+                              "Memuat...", "Caricamento...", "読み込み中...", "불러오는 중...", "Laden...",
+                              "Wczytywanie...", "A carregar...", "Carregando...", "Загрузка...", "กำลังโหลด...",
+                              "Yükleniyor...", "Завантаження...", "Đang tải...", "正在加载...", "正在載入..."),
+    "UI_GB_PREVIEW_FAILED": ("تعذّر تشغيل المعاينة", "No s'ha pogut reproduir la previsualització",
+                             "Die Vorschau konnte nicht abgespielt werden", "No se pudo reproducir la vista previa",
+                             "No se pudo reproducir la vista previa", "Ezin izan da aurrebista erreproduzitu",
+                             "Impossible de lire l'aperçu", "Non se puido reproducir a vista previa",
+                             "पूर्वावलोकन नहीं चल सका", "Pratinjau tidak dapat diputar",
+                             "Impossibile riprodurre l'anteprima", "プレビューを再生できませんでした",
+                             "미리 듣기를 재생할 수 없습니다", "Het voorbeeld kon niet worden afgespeeld",
+                             "Nie udało się odtworzyć podglądu", "Não foi possível reproduzir a pré-visualização",
+                             "Não foi possível reproduzir a prévia", "Не удалось воспроизвести предпрослушивание",
+                             "ไม่สามารถเล่นตัวอย่างได้", "Önizleme oynatılamadı",
+                             "Не вдалося відтворити попереднє прослуховування", "Không thể phát bản nghe thử",
+                             "无法播放试听", "無法播放試聽"),
+}
+T.update({ctx: dict(zip(_LANGS, texts, strict=True)) for ctx, texts in _SOUNDS.items()})
+
 
 def main():
     # catalog.py's own reader and writer: a long English id is wrapped over several lines in the .po, which a
