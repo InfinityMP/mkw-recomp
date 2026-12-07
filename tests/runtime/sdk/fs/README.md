@@ -8,3 +8,4 @@ Tests of [`runtime/sdk/fs/`](../../../../runtime/sdk/fs/), mirrored from the sou
 |---|---|
 | `test_nup.c` | The program `test_nup.py` builds |
 | `test_nup.py` | The runtime's .nup reader (runtime/sdk/fs/nup.c) against the setup's (tools/prepare/nup.py) on packages of several titles, as Eglantine's --pack-nup writes the base game and an update: both layer the titles the same way (an update's RomFS over the base game's, its ExeFS whole, DLC left out, by version). |
+| `test_romfs_res.py` | The resolution overlay's pieces in runtime/sdk/fs/romfs_res.c, cut from the real source and run on a SARC and a BYML built here: |
