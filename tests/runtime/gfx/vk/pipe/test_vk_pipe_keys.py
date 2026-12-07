@@ -81,11 +81,11 @@ def test_skipped_from_the_second_death(exe: Path, tmp_path: Path) -> None:
 
 def test_mark_from_before_the_count_is_one_death(exe: Path, tmp_path: Path) -> None:
     keys, mark = tmp_path / "pipes.keys", tmp_path / "pipes.prewarm"
-    mark.write_text(WHO)
+    mark.write_bytes(WHO.encode())
     assert start(exe, keys) == "1" and mark.read_text() == WHO + "died 2\n"
 
 
 def test_another_driver_starts_over(exe: Path, tmp_path: Path) -> None:
     keys, mark = tmp_path / "pipes.keys", tmp_path / "pipes.prewarm"
-    mark.write_text(WHO + "died 2\n")
+    mark.write_bytes((WHO + "died 2\n").encode())  # bytes: Windows' text mode would write \r\n
     assert start(exe, keys, "6") == "1" and mark.read_text().endswith("driver 6\ndied 1\n")
