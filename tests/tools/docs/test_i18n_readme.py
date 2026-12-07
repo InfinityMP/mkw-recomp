@@ -33,7 +33,7 @@ def tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     (tmp_path / "docs/i18n").mkdir(parents=True)
-    (tmp_path / "README.md").write_text("# readme v1\n", encoding="utf-8")
+    (tmp_path / "README.md").write_bytes(b"# readme v1\n")  # bytes: Windows' text mode writes \r\n
     for code, _, _ in mod.LANGS:
         (tmp_path / f"docs/i18n/{code}.body.md").write_text(f"Body {code}: [guide](docs/x.md)\n", encoding="utf-8")
     monkeypatch.setattr(mod, "ROOT", tmp_path)
@@ -55,7 +55,7 @@ def test_the_stamp_follows_the_body(tool: ModuleType, tmp_path: Path) -> None:
     body = "Body es: [guide](docs/x.md)"
     assert tool.source_stamp("es", body) == f"<!-- translated from README.md {v1} body {h(body)} -->"
     (tmp_path / "docs/i18n/README.es.md").write_text(tool.source_stamp("es", body), encoding="utf-8")
-    (tmp_path / "README.md").write_text("# readme v2\n", encoding="utf-8")
+    (tmp_path / "README.md").write_bytes(b"# readme v2\n")  # bytes: Windows' text mode writes \r\n
     assert v1 in tool.source_stamp("es", body)  # unchanged body: still from v1 (9d42a9a1)
     assert h("# readme v2\n") in tool.source_stamp("es", body + " edited")
     (tmp_path / "docs/i18n/README.es.md").write_text(f"<!-- translated from README.md {v1} -->", encoding="utf-8")
@@ -68,7 +68,7 @@ def test_check_names_the_stale_ones_in_one_line(
     monkeypatch.setattr(sys, "argv", ["i18n_readme.py"])
     assert tool.main() == 0
     capsys.readouterr()
-    (tmp_path / "README.md").write_text("# readme v2\n", encoding="utf-8")
+    (tmp_path / "README.md").write_bytes(b"# readme v2\n")  # bytes: Windows' text mode writes \r\n
     monkeypatch.setattr(sys, "argv", ["i18n_readme.py", "--check"])
     assert tool.main() == 0
     out = capsys.readouterr().out.splitlines()
