@@ -9,6 +9,7 @@ Tests of [`runtime/gfx/vk/mem/`](../../../../../runtime/gfx/vk/mem/), mirrored f
 | `test_vk_mem_back_lazy_pool.py` | Run lazy Vulkan pool backing with synthetic allocation results. |
 | `test_vk_mem_log.py` | The memory layer's device class, mode and census in runtime/gfx/vk/mem/vk_mem_log.c, cut from the real source with the device's heaps, the pools and the logs scripted: |
 | `test_vk_mem_mirror.py` | The VRAM mirror's copy lists in runtime/gfx/vk/mem/vk_mem_mirror.c, cut from the real source with the command buffer scripted (each vkCmdCopyBuffer printed): |
+| `test_vk_mem_mmerge.py` | The ranges a submission's GPU work writes into a pool's mirror (runtime/gfx/vk/mem/vk_mem_mmerge.c mmerge_note), cut from the source with the base chunks stood in, both with the sorted jobs (MKW_MMERGE_SORTED, default) and the chain: |
 | `test_vk_mem_prio.py` | Pieces of runtime/gfx/vk/mem/vk_mem_prio.c, cut from the source: |
 | `test_vk_mem_shadow.py` | A pool's shadow copy (runtime/gfx/vk/mem/vk_mem_shadow.c shadow_pool), cut from the source with VMA, the locks and the memory report stubbed to record what they were asked: |
 | `test_vk_mem_upload.py` | Lock order and deferred destruction of runtime/gfx/vk/mem/vk_mem_upload.c, cut from the source with the upload lock and the sparse binds stubbed to record what ran in which order: |
