@@ -96,13 +96,15 @@ def build(
     flags: tuple[str, ...] = ("-std=gnu11",),
     cc: str | None = None,
 ) -> Path:
-    """Writes each cut under its file name and the harness as main.c in tmp, builds them, returns the program."""
+    """Writes each cut under its file name and the harness as main.c in tmp, builds them, returns the program, linked
+    with the C maths library (separate on Linux, in the C runtime on Windows: LNK1181 on m.lib)."""
     for file, text in cuts.items():
         (tmp / file).write_text(text, encoding="utf-8")
     (tmp / "main.c").write_text(harness, encoding="utf-8")
     exe = tmp / f"{name}.exe"
     # Windows CI: the UCRT deprecates getenv, fopen, sscanf..., an error under a test's -Werror
     cmd = [cc or compiler(), *flags, "-D_CRT_SECURE_NO_WARNINGS", str(tmp / "main.c"), "-I", str(tmp), "-o", str(exe)]
+    cmd += [] if os.name == "nt" else ["-lm"]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, "build failed:\n" + r.stderr[-3000:]
     return exe
