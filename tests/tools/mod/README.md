@@ -7,10 +7,10 @@ Tests of [`tools/mod/`](../../../tools/mod/), mirrored from the source tree ([te
 | File | What it checks |
 |---|---|
 | `test_gamebanana_cache.py` | The Mods page can recover a truncated GameBanana cache entry without waiting for it to expire. |
-| `test_gamebanana_eyeballs.py` | GameBanana's connections race every resolved address (Happy Eyeballs). |
 | `test_gamebanana_nsfw.py` | GameBanana's list and info lines carry the content rating's visibility. |
 | `test_gamebanana_sound.py` | GameBanana's Sounds: music and voices with an audio preview instead of pictures, which the Get Mods page lists with the mods (--kind all). |
 | `test_gamebanana_utf8.py` | tools/mod/gamebanana.py writes its event lines in UTF-8 whatever the Windows code page. |
+| `test_happy_eyeballs.py` | GameBanana's connections race every resolved address (Happy Eyeballs, tools/mod/happy_eyeballs.py). |
 | `test_import_archive_links.py` | Archive links must not be copied into a mod by following their targets. |
 | `test_import_encoding.py` | The mod importer's pipe protocol must use UTF-8, independently of Windows' active code page. |
 | `test_import_events.py` | Imported names must reach the Mods page intact, including their spaces. |

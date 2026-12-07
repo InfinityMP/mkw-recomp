@@ -1,7 +1,7 @@
-"""GameBanana's connections race every resolved address (Happy Eyeballs).
+"""GameBanana's connections race every resolved address (Happy Eyeballs, tools/mod/happy_eyeballs.py).
 
 CPython tries the addresses one after another with the full timeout each, which stalls for tens of seconds when
-IPv6 is blackholed but IPv4 answers (or the reverse). No network: uv run pytest tests/tools/mod/test_gamebanana_eyeballs.py
+IPv6 is blackholed but IPv4 answers (or the reverse). No network: uv run pytest tests/tools/mod/test_happy_eyeballs.py
 """
 
 import http.client
@@ -15,7 +15,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/mod"))
-import gamebanana  # noqa: E402
+import happy_eyeballs  # noqa: E402
 
 
 def test_race_connect_skips_dead_address(monkeypatch) -> None:
@@ -38,7 +38,7 @@ def test_race_connect_skips_dead_address(monkeypatch) -> None:
     monkeypatch.setattr(socket, "getaddrinfo", lambda *_, **__: [dead, live])
 
     conn = http.client.HTTPConnection("example.invalid", timeout=10)
-    assert conn._create_connection is gamebanana._race_create_connection   # connect() itself stays CPython's
+    assert conn._create_connection is happy_eyeballs.race_create_connection   # connect() itself stays CPython's
     conn.connect()
     try:
         assert accepted.wait(10)
@@ -53,7 +53,7 @@ def test_all_dead_fails_at_once(monkeypatch) -> None:
     monkeypatch.setattr(socket, "getaddrinfo", lambda *_, **__: [dead, dead])
     start = time.monotonic()
     with pytest.raises(OSError):
-        gamebanana._race_create_connection(("example.invalid", 80), 20)
+        happy_eyeballs.race_create_connection(("example.invalid", 80), 20)
     assert time.monotonic() - start < 5   # not the 20 s timeout
 
 
@@ -81,7 +81,7 @@ def test_timeout_covers_stagger_and_closes_late_connections(monkeypatch) -> None
     start = time.monotonic()
     try:
         with pytest.raises(TimeoutError):
-            gamebanana._race_create_connection(("example.invalid", 80), 0.05)
+            happy_eyeballs.race_create_connection(("example.invalid", 80), 0.05)
         elapsed = time.monotonic() - start
     finally:
         release.set()
