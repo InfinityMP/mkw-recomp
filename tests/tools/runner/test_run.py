@@ -1,5 +1,7 @@
 """tools/runner/run.py against the fake runtime (fake_mkw.py): each way a run ends gets its word in NAME.json, an A/B
-stops once its interval is narrow enough, and ctl, at and watch do what the shell scripts did, in seconds.
+stops once its interval is narrow enough, and ctl, at and watch do what the shell scripts did, in seconds: a shot
+without ffmpeg is written unshrunk (tools/runner/ctl.py, 73a252e4) and a run with a simulated GPU is not called BLACK
+(tools/runner/watch.py, f07239b6).
 Why: the shell versions had no tests and broke one run at a time (a wait that never ended, a stop that left the run
 up, a phase name that never came); one run in seven to 25/11/2026 left no end line to tell why it ended.
 

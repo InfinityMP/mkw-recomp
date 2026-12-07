@@ -1,6 +1,7 @@
 """The A/B verdict (tools/runner/abstat.py) on synthetic per-frame series with a known answer: an A/A run must give an
 interval holding 0 about 95 % of the time, a known effect must come out inside its interval, and a scene that gets
-slower over the race (a linear trend) must not read as an effect. Why: the old ab.py printed B - A without an error
+slower over the race (a linear trend) must not read as an effect; NAME.json's A/B (tools/runner/report.py) holds every
+metric's verdict, with null where NaN was (73a252e4). Why: the old ab.py printed B - A without an error
 and most of its 85 verdicts to 25/11/2026 were noise (projects pruebas/partidas-fiables, inv1).
 
 Usage: uv run pytest tests/tools/runner
