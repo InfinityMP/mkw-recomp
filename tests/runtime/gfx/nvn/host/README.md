@@ -10,6 +10,7 @@ Tests of [`runtime/gfx/nvn/host/`](../../../../../runtime/gfx/nvn/host/), mirror
 | `test_gfx_rdx.c` | The program `test_gfx_rdx.py` builds |
 | `test_gfx_rdx.py` | The RenoDX tone mapper without the game or a GPU: tools/shaders/renodx.py's edit of a final tone curve program (spirv-cross shaped GLSL made here, with the HDR mode test, the three-channel shoulder and the target written per channel) and the runtime's constant patch (runtime/gfx/nvn/host/gfx_rdx.c, built with test_gfx_rdx.c) on synthetic SPIR-V. |
 | `test_gfx_shader.py` | The checks of runtime/gfx/nvn/host/gfx_shader.c on the prepared shader cache, cut from the real source: |
+| `test_gfx_shader_refl.py` | The reflection of a prepared shader (runtime/gfx/nvn/host/gfx_shader_refl.c gfx_shader_reflect), cut from the source with its JSON readers and fed .res.json texts; the resource lists, specialization and SPIR-V scan stubbed: |
 | `test_gfx_spirv_img.c` | The program `test_gfx_spirv_img.py` builds |
 | `test_gfx_spirv_img.py` | Integer-image shader variants: synthetic SPIR-V, production C, no game or GPU. |
 | `test_gfx_window_sdl.py` | The window decisions of runtime/gfx/nvn/host/gfx_window_sdl.c, cut from the real source against a scripted SDL: |
