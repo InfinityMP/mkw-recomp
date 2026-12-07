@@ -33,6 +33,7 @@ HARNESS = r"""
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
+#undef small   // the Windows SDK's rpcndr.h makes it char; llvm-mingw's headers, which the game builds with, do not
 
 static uint64_t plat_now_ns(void) { return 0; }
 #include "census.inc"
