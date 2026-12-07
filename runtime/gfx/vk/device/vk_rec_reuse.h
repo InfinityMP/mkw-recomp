@@ -33,7 +33,10 @@ void rec_slot_note(uint32_t op, const uint64_t *p, uint32_t words);   // from re
 void rec_cap_note_fallback(void);                            // a call made without a packet
 int rec_cap_begin(VkCommandBuffer cb, RecWin *w);            // 0: cb is not recorded through the ring
 int rec_cap_end(void);                                       // 1: w holds a draw that can be reused
-int rec_cap_why(void);   // why rec_cap_end refused: 0 a fallback or new part, 62 no draw last, 63 too large, else the op
+// Why rec_cap_end refused: 1 a new part, 2 a fallback, 3 more than 16 vertex buffers, 4 more than 8 targets, 5 too many
+// slot writes, 62 no draw last, 63 too large, REC_WHY_OP + op a packet a cached draw may not hold.
+#define REC_WHY_OP 64
+int rec_cap_why(void);
 const char *rec_op_name(uint32_t op);
 int rec_slots_match(const uint8_t *sl, const uint64_t *h, int n);
 void rec_win_emit(VkCommandBuffer cb, const RecWin *w, int from, int to);   // packets [from, to) of w

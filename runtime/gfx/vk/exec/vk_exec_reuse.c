@@ -95,7 +95,7 @@ static struct {
 static struct { uint64_t key; RuEnt *e; uint32_t gen; } *tab;
 static uint32_t cur_gen;
 static struct { uint64_t tsc[2], lap[5], vlap[2], klap, hits, armed, stored, bad[8], nocap, miss_none, miss_inputs, miss_destroy, miss_dep, miss_mem, miss_tex, miss_samp, miss_set,
-                check_ok, check_bad, check_hash, win_why[64], slap, alap, sets, sets_memo; } RS2;
+                check_ok, check_bad, check_hash, win_why[128], slap, alap, sets, sets_memo; } RS2;
 
 static uint64_t mix(uint64_t h, uint64_t w) { return (h ^ w) * 0xBF58476D1CE4E5B9ull ^ ((h ^ w) >> 31); }
 
@@ -652,7 +652,7 @@ static void ru_store_end(VkExec *ex, RuCap *c, int ok) {
         return;
     }
     if (c->bad) return (void)RS2.bad[c->bad & 7]++;
-    if (!ok) return (void)RS2.bad[0]++, (void)RS2.win_why[rec_cap_why() & 63]++;
+    if (!ok) return (void)RS2.bad[0]++, (void)RS2.win_why[rec_cap_why() & 127]++;
     store(ex, c);
 }
 
@@ -729,11 +729,17 @@ void ru_log(void) {
                (double)RS2.lap[4] / RS2.hits);
     char why[512];
     int k = 0;
-    for (int i = 0; i < 64; i++)
+    for (int i = 0; i < 128; i++)
         if (RS2.win_why[i] && k < (int)sizeof why - 40)
             k += snprintf(why + k, sizeof why - (size_t)k, " %s %llu",
-                          i == 1 ? "new-part" : i == 2 ? "fallback" : i < 5 ? "arrays" : i == 5 ? "pairs" : i == 63 ? "size" : i == 62 ? "last"
-                                                                                          : rec_op_name((uint32_t)i),
+                          i >= REC_WHY_OP ? rec_op_name((uint32_t)(i - REC_WHY_OP))
+                          : i == 1        ? "new-part"
+                          : i == 2        ? "fallback"
+                          : i < 5         ? "arrays"
+                          : i == 5        ? "pairs"
+                          : i == 62       ? "last"
+                          : i == 63       ? "size"
+                                          : "?",
                           (unsigned long long)RS2.win_why[i]);
     if (k) rt_log("perf: reuse: windows not kept by cause:%s", why);
     if (why_seen) {

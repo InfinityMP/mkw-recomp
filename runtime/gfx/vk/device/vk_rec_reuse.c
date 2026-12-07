@@ -30,6 +30,7 @@ enum {
 };
 _Static_assert(SL_N_ <= REC_SLOTS, "REC_SLOTS covers the slots");
 _Static_assert(R_Checkpoint < 64, "packet ops fit SL_OP");
+_Static_assert(REC_WHY_OP + R_UpdTpl < 128, "a refusal by op fits vk_exec_reuse.c's win_why");
 
 int rec_slots_on;
 static uint64_t slot[REC_SLOTS];
@@ -178,7 +179,7 @@ int rec_cap_end(void) {
         uint32_t op = (uint32_t)(*hp & 0xffff), n = (uint32_t)(*hp >> 32);
         at += n;
         if (op == R_PAD) continue;
-        if (!allowed(op)) return CAP.why = (int)op, 0;
+        if (!allowed(op)) return CAP.why = REC_WHY_OP + (int)op, 0;   // apart from the codes: op 2 is a pass, code 2 a fallback
         last = op;
         uint32_t o = ord++;
         if (op == R_BindDescriptorSets) {   // bound again with the sets of the reusing draw

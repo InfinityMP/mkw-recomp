@@ -185,8 +185,9 @@ int rec_cap_end(void) {   // the replay bound the pipeline (slot 0) and drew
     w->psl[0] = 0, w->ph[0] = pipe_id;
     return 1;
 }
-int rec_cap_why(void) { return 62; }
-const char *rec_op_name(uint32_t op) { return op == 17 ? "Draw" : "?"; }
+static int why_code = 62;   // why the ring refused: no draw last, or REC_WHY_OP + a pass's op
+int rec_cap_why(void) { return why_code; }
+const char *rec_op_name(uint32_t op) { return op == 17 ? "Draw" : op == 2 ? "BeginRendering" : "?"; }
 int rec_slots_match(const uint8_t *sl, const uint64_t *h, int n) {
     for (int i = 0; i < n; i++)
         if (slot[sl[i]] != h[i]) return 0;
@@ -340,6 +341,8 @@ int main(int argc, char **argv) {
             submit();
             prog.serial++;   // the next round starts with nothing cached
         }
+        refuse = 1, why_code = REC_WHY_OP + 2;   // a pass begun in the window
+        draw(1);
         ru_log();
     } else if (!strcmp(t, "check")) {
         draw(1);
@@ -436,9 +439,11 @@ def test_an_entry_goes_after_11_submissions_without_a_hit(exe: Path) -> None:
 
 def test_draws_noted_bad_are_not_cached(exe: Path) -> None:
     # written memory, a storage image, a set without a template, a window the ring refused: replayed next time
-    assert draws(exe, "bad") == ["replayed", "|", "replayed", "|", "hit", "hit", "|"] * 4
+    assert draws(exe, "bad") == ["replayed", "|", "replayed", "|", "hit", "hit", "|"] * 4 + ["replayed"]
+    # a pass's op (2) counted apart from the fallback's code (2)
+    assert "log perf: reuse: windows not kept by cause: last 1 BeginRendering 1" in run(exe, "bad", "MKW_REUSE=1")
     s = stats(exe, "bad", "MKW_REUSE=1")
-    assert "not cached: window 1, scratch copy 0, written 1" in s
+    assert "not cached: window 2, scratch copy 0, written 1" in s
     assert "storage image 1, scratch index 0, no template 1" in s
 
 

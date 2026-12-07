@@ -96,7 +96,7 @@ static const char *why(int w) {
     case 5: return "pairs";
     case 62: return "no draw last";
     case 63: return "too large";
-    default: return name((uint32_t)w);
+    default: return w >= REC_WHY_OP ? name((uint32_t)(w - REC_WHY_OP)) : "?";
     }
 }
 
@@ -253,7 +253,6 @@ int main(int argc, char **argv) {
     } else if (!strcmp(t, "refused")) {
         begin(), pipe(0, 9), op(R_PipelineBarrier2), op(R_Draw), end();
         begin(), op(R_BeginRendering), op(R_Draw), end();
-        printf("refused by the pass %d\n", rec_cap_why() == R_BeginRendering);
         begin(), op(R_Draw), pipe(0, 9), end();
         begin(), pipe(0, 9), rec_slots_reset(), op(R_Draw), end();
         begin(), rec_fallback(), op(R_Draw), end();
@@ -332,7 +331,7 @@ def test_refused_windows(exe: Path) -> None:
     out = [line.split(" packets")[0] for line in run(exe, "refused") if line != "begin 1"]
     assert out == [
         "end 0 why barrier",
-        "end 0 why fallback", "refused by the pass 1",  # (a pass's op is 2, the fallback's code too)
+        "end 0 why pass",  # apart from the fallback's code 2, the pass's op
         "end 0 why no draw last",
         "end 0 why new part",
         "end 0 why fallback",
