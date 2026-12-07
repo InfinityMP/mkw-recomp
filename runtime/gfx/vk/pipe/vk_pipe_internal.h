@@ -256,6 +256,10 @@ VkPipeline gpl_link(const VkPipeState *s, const GKey *k, const Layout *lc, int b
 void libs_destroy(void);
 void keys_flush(void);
 void keys_open(void);
+// vk_pipe_cache.c: the pipeline cache file
+void cache_load(VkCtx *c);   // under P.lock, at ensure_init
+void cache_save(void);
+void cache_destroy(void);
 void workers_drain(void);
 VkPipeline pipe_graphics(const VkPipeState *s, const VkPipeInfo **info, int async, int *pending, uint32_t wait_ms,
                            int low);
