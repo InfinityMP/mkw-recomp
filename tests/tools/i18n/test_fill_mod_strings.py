@@ -32,7 +32,7 @@ def run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, files: dict[str, str]) 
 def test_a_hindi_text_filled_rebuilds_the_syllables(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     ran = run(monkeypatch, tmp_path, {"hi": "", "es": ""})
     assert '"<hi>"' in (tmp_path / "hi.po").read_text(encoding="utf-8")
-    assert len(ran) == 1 and ran[0][-1].endswith("tools/i18n/devanagari_font.py")
+    assert len(ran) == 1 and Path(ran[0][-1]) == ROOT / "tools/i18n/devanagari_font.py"  # a Windows path has \
 
 
 def test_no_hindi_text_filled_leaves_them(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
