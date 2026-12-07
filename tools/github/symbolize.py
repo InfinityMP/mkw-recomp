@@ -83,6 +83,11 @@ def module_file(repo: str, version: str, asset_suffix: str, module: str) -> Path
     with zipfile.ZipFile(HttpRange(asset["browser_download_url"])) as z:
         member = next((n for n in z.namelist() if n.rsplit("/", 1)[-1].lower() == module.lower()), None)
         if not member:
+            if module.lower().startswith("mkwgame"):  # 07/12/2026: a player's FATAL in mkwgame+0x98f5ff4
+                sys.exit(
+                    "symbolize: mkwgame is built on the player's PC from their copy, so no release holds it: "
+                    'use the FATAL\'s "in lifted function f_… = main+0x…" line instead'
+                )
             sys.exit(f"symbolize: no {module} in {asset['name']}")
         dst.parent.mkdir(parents=True, exist_ok=True)
         with z.open(member) as src, open(dst, "wb") as out:
