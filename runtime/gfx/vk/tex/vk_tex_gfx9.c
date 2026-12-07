@@ -1,4 +1,4 @@
-// The GFX9 RADV decision on block-view COLOR_ATTACHMENT, free of Vulkan so tests/runtime/test_gfx9_block_ca.py builds it
+// The GFX9 RADV decision on block-view COLOR_ATTACHMENT, free of Vulkan so tests/runtime/gfx/vk/tex/test_vk_tex_gfx9_block_ca.py builds it
 // alone (as vk_defaults.h for vk_defaults.c).
 //
 // Why: a texture that resolved as slot 337 died at ~frame 150 on a Radeon Vega 7 (RADV 26.2.6, Mesa, Bazzite) inside

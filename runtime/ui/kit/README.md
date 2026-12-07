@@ -23,7 +23,7 @@ The hint bar and a binding's controller cell draw the glyphs of the controller i
 (`PadFamily::Keyboard` for key caps whatever is held; after a key or the mouse the kit shows key caps by itself). The
 default is `Generic` with the bottom button accepting: Xbox letters.
 
-Tests: `tests/ui/kit/` (logic checks and the gallery against golden images, no window or GPU).
+Tests: `tests/runtime/ui/kit/` (logic checks and the gallery against golden images, no window or GPU).
 
 Not here yet (later phases): layout containers, page stack and transitions, a text field with caret / IME / clipboard,
 CJK and Arabic fallback fonts (the hook is `FontSpec.fallbacks`), images and thumbnails beyond a tile's picture,

@@ -72,6 +72,10 @@ A game run takes minutes; most changes can be checked in seconds:
   (`NAME.frames.tsv`), `tools/runner/report.py` `pct`, `tools/github/ghapi.py` (`gh api`, REST pages and GraphQL,
   UTF-8), `tools/build/dist.py` `fetch` (a pinned download checked by sha256) and `hashlib.file_digest` for a file's
   hash. `tools/git/shared_helpers.py` refuses the commonest rewrites in the pre-commit.
+- Tests: a fix or a feature brings the test that fails without it, in the mirror of its source
+  (`runtime/sdk/fs/nup.c` → `tests/runtime/sdk/fs/test_nup.py`, a C program it builds `test_nup.c`, helpers from
+  `tests/_lib`; rules in [tests/README.md](tests/README.md), checked by `tools/tests/layout.py`). A `fix`/`feat`
+  commit without one says why in a `No-test: <reason>` line, or the commit-msg hook and the CI refuse it.
 - A change that adds, moves or removes a file updates its folder's README in the same commit;
   `uv run tools/docs/check.py` checks it.
 - Settings the player sees need a row in `runtime/core/base/cfg.c` (`tools/git/cfg_rows.py` checks it).

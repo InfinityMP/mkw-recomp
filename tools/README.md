@@ -21,5 +21,6 @@ default, or `MKW_GAME=<dir>`, with `exefs/` and `romfs/` inside) and write to `b
 | [plugin/](plugin/README.md) | The native plugin API's test and its example plugin |
 | [run/](run/README.md) | Game runs (live with a control channel, to the race, under perf) and diagnostics: stacks, memory |
 | [runner/](runner/README.md) | The run layer behind `run/`'s scripts, in Python with tests: `NAME.json`, per-frame rows, the A/B verdict with its interval |
+| [tests/](tests/README.md) | The rules of `tests/` (a mirror of the source tree), the tests of a change, and the `No-test` check of a commit |
 | [test/](test/README.md) | Runtime tests without the game: frame captures replayed serially and in chunks |
 | [shaders/](shaders/README.md) | Extraction of the GPU programs, SM86 opcode census and translation to SPIR-V |

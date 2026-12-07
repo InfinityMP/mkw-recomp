@@ -24,7 +24,7 @@ it opens as the drawer from the right over the page on top, which stays drawn, d
 | [host/](host/README.md) | The start screen's process side: its entry (`host/shell.h`), the SDL window and input, Play, textures and its look |
 | [view/](view/README.md) | What is drawn: the frame, the page stack, a mod's page and drawer, toasts and questions |
 
-Tests: `tests/ui/shell/` (the routes, the stack, the view and a fake mod on a headless context, golden images of the
-home and a mod's page), `tests/runtime/test_ui_registry.py` (the registry).
+Tests: `tests/runtime/ui/shell/` (the routes, the stack, the view and a fake mod on a headless context, golden images of the
+home and a mod's page), `tests/runtime/ui/shell/registry/test_registry.py` (the registry).
 
 Not here yet: the desktop shortcut's card of the classic main page (the Tools page has the button).

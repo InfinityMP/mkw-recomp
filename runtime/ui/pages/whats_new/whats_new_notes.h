@@ -2,7 +2,7 @@
 // reading of the cache tools/prepare/update.py releases writes (GitHub's newest releases of env::repo() with their
 // notes) and of CHANGELOG.md (built into the program: whats_new_changelog.cpp), the part of a release's notes that is
 // its own, its highlights for the update card, and the list the page shows. The glue (whats_new.cpp) reads the files;
-// the tests (tests/ui/pages) feed these texts by hand.
+// the tests (tests/runtime/ui/pages) feed these texts by hand.
 #ifndef MKW_UI_WHATS_NEW_NOTES_H
 #define MKW_UI_WHATS_NEW_NOTES_H
 

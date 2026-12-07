@@ -24,7 +24,7 @@
 #include "platform/platform.h"
 
 // Declared here and not through host.h and ui_text.h: this file and the registry build alone for their test
-// (tests/runtime/test_ui_registry.py), without the guest CPU's headers.
+// (tests/runtime/ui/shell/registry/test_registry.py), without the guest CPU's headers.
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 extern const char rt_port_version[];
 const char *menu_lang(void);

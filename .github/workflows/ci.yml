@@ -22,7 +22,7 @@ jobs:
   # Which jobs a change needs. `code` is everything but what no build or test reads (docs, translations of texts,
   # GitHub's own templates and the workflows of other events), so a new folder builds by default. The .po files
   # are compiled into the runtime, but `checks` generates and compiles their C in a second: a translation alone
-  # runs `checks` and `setup-windows` (tests/runtime/test_ui_text.py), not the three builds. A skipped job counts as passed
+  # runs `checks` and `setup-windows` (tests/tools/i18n/test_catalog_ui_text.py), not the three builds. A skipped job counts as passed
   # for a required check and for dependabot-automerge.yml.
   changes:
     runs-on: ubuntu-latest
@@ -63,16 +63,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # every commit of a pull request, for the No-test check
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
       - name: Lint
-        run: uv run ruff check tools sm86
+        run: uv run ruff check tools sm86 tests
       - name: Docs match the repo
         run: uv run tools/docs/check.py
+      - name: tests/ mirrors the source tree (tools/tests/layout.py)
+        run: uv run tools/tests/layout.py
+      - name: A fix or feature brings its test, or says why not (tools/tests/notest.py)
+        if: github.event_name == 'pull_request'
+        run: uv run tools/tests/notest.py --range "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
       - name: Every setting has its row
         run: uv run tools/git/cfg_rows.py
-      - name: Setup command lines (no game)
+      - name: Tests without the game or a GPU
         run: uv run pytest tests -q
       - name: Menu texts compile (the C build.py makes from i18n/ui/*.po)
         run: |
@@ -95,7 +102,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
-      - name: Setup command lines (no game)
+      - name: Tests without the game or a GPU
         run: uv run pytest tests -q
 
   linux:

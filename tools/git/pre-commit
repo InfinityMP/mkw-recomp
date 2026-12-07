@@ -23,15 +23,11 @@ tools/git/shebangs.sh
 uv run --quiet tools/git/cfg_rows.py
 # A tool that rewrites a shared helper (gh api, a file's hash, frames.tsv, build/run) instead of using it (AGENTS.md).
 uv run --quiet tools/git/shared_helpers.py
-# The launcher's tests build probes from its sources with SDL stubbed by name: a call they do not stub fails only in CI.
-if git diff --cached --name-only | grep -qE '^(runtime/ui/launcher|tests/launcher)/'; then
-    uv run --quiet pytest -q tests/launcher
-fi
-# cfg.c's tables (key-only rows in order, rows and defaults) are what the PR gate's tests check first: 60a6bc4b put
-# two keys out of order and stopped every PR's gate on main (02/12/2026).
-if git diff --cached --name-only | grep -qE '^(runtime/core/base/cfg\.c|tests/runtime/test_cfg)'; then
-    uv run --quiet pytest -q tests/runtime/test_cfg.py tests/runtime/test_cfg_bool.py
-fi
+# The tests of the staged files (their mirror under tests/ and the tests citing them, tools/tests/affected.py): the
+# launcher's SDL stubs failed only in CI, and 60a6bc4b's cfg.c keys out of order stopped every PR's gate (02/12/2026).
+uv run --quiet tools/tests/affected.py --staged --run
+# tests/ mirrors the source tree: where a test goes and what it is called (tools/tests/layout.py).
+uv run --quiet tools/tests/layout.py
 # Docs that no longer match the repo (READMEs, links, progress bars): tools/docs/check.py lists them.
 uv run --quiet tools/docs/check.py
 # A maintainer's private notes, cloned as dev/ (ignored), bring their own checks.

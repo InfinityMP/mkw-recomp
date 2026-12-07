@@ -17,3 +17,5 @@ if grep -q -E '[ñÑáéíóúÁÉÍÓÚ¿¡]' <<<"$subject" || (($(count "$word
     echo "commit-msg: the message looks Spanish; commits in this repo go in English" >&2
     exit 1
 fi
+# A fix or feature in the code brings its test under tests/, or a "No-test: <why>" line (tools/tests/notest.py).
+uv run --quiet tools/tests/notest.py --message "$1"

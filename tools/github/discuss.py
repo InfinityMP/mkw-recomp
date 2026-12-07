@@ -1,6 +1,6 @@
 """Reads a new discussion without GitHub: a bug report that belongs in an issue (a known error from signatures.toml, or a
 failure described), or a question the FAQ already answers (topics.toml). moderate_discussions.py acts on it;
-tests/github/test_discussions.py checks it on every discussion opened so far.
+tests/tools/github/test_discuss.py checks it on every discussion opened so far.
 
 Why: of the first 59 discussions (17/11/2026), 13 were bug reports without their log and 20 repeated a question already
 answered (skipping the start screen six times, 1.8.0 four, online play three), each answered by hand.

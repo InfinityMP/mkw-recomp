@@ -5,7 +5,7 @@ The native start screen's core pages (owner 0 of the UI registry), drawn through
 `pages::title`). A page reads and changes state only through the runtime's UI-free logic, never with ImGui windows.
 
 The smaller pages (setup, update, profiles, whats_new, about, tools) are each two files: `<page>_view.cpp` draws from a
-plain snapshot struct and answers with what the player asked for, and never calls the runtime, so `tests/ui/pages`
+plain snapshot struct and answers with what the player asked for, and never calls the runtime, so `tests/runtime/ui/pages`
 rasterises it with fake states; `<page>.cpp` is the glue that fills the snapshot every frame and makes the calls
 (`setup_start`, `update_fetch_start`, `players_list`, `tool_start`, `lastrun_state`... the same as ui/launcher does).
 
@@ -33,4 +33,4 @@ the Mods page yet: updates of a mod (the runtime's logic knows none).
 Not carried over from the start screen's pages yet: choosing another game folder (it restarts the start screen), Add to
 Steam (it draws the library images with the start screen's renderer) and the GPU warning card; see the TODOs in each file's header.
 
-Tests: `tests/ui/pages/`.
+Tests: `tests/runtime/ui/pages/`.

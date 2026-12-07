@@ -1,7 +1,7 @@
 // What the Get Mods page knows of GameBanana, without a window or a process (get_mods_parse.cpp): the page's data
 // types, and the reading of the event lines tools/mod/gamebanana.py writes on its stdout (tab-separated, one event
 // each: see that script's header). The page's view (get_mods_view.cpp) draws these types; the glue
-// (get_mods_gb.cpp) fills them from the child process; the tests (tests/ui/pages) fill them by hand.
+// (get_mods_gb.cpp) fills them from the child process; the tests (tests/runtime/ui/pages) fill them by hand.
 #pragma once
 
 #include <cstdint>

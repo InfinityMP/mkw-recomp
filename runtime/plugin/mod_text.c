@@ -11,7 +11,7 @@
 
 #include "mod_text.h"
 
-// Declared here and not through host.h: this file builds alone for its tests (tests/runtime/test_ui_registry.py).
+// Declared here and not through host.h: this file builds alone for its tests (tests/runtime/ui/shell/registry/test_registry.py).
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 typedef struct { uint32_t key, text; } Entry;   // offsets into data

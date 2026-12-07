@@ -3,7 +3,7 @@
 
 Why: the run layer was eight bash scripts without tests (race.sh, run_perf.sh, live.sh, ctl.sh, at.sh, watch.sh...),
 fragile in ways found one run at a time, and an A/B gave a number without its error. This is the same layer in Python,
-tested against a fake runtime (tests/run/), with one summary per run and an A/B that stops once it is measured.
+tested against a fake runtime (tests/tools/runner/), with one summary per run and an A/B that stops once it is measured.
 
 Usage:
   run.py race NAME [SECONDS] [--kind race|tt|gp|plain]  up to the race, RACE_SECS (20) of it, then out (plain: no

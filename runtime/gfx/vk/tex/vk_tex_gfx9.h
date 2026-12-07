@@ -1,4 +1,4 @@
-// The GFX9 RADV decision on block-view COLOR_ATTACHMENT: a pure function (no Vulkan), so tests/runtime/test_gfx9_block_ca.py
+// The GFX9 RADV decision on block-view COLOR_ATTACHMENT: a pure function (no Vulkan), so tests/runtime/gfx/vk/tex/test_vk_tex_gfx9_block_ca.py
 // builds it alone; the why is in vk_tex_gfx9.c.
 #ifndef VK_TEX_GFX9_H
 #define VK_TEX_GFX9_H

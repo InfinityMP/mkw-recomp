@@ -3,7 +3,7 @@
 # `reply`, the FAQ section `faq` (anchor in the wiki's FAQ page) and the discussion that settled it first (`seen`), and
 # closed as its duplicate; its author's reply reopens it.
 # The first matching topic wins, so the narrow ones go first. A row goes in when the same question comes twice; each
-# pattern is checked against every discussion so far in tests/github/test_discussions.py (a wrong match closes a good
+# pattern is checked against every discussion so far in tests/tools/github/test_discuss.py (a wrong match closes a good
 # question).
 
 [[topic]]

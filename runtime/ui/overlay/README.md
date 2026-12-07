@@ -45,7 +45,7 @@ HDR10 swapchain there is no such copy: the overlay fades in over the game, dimme
 | `overlay_entry.h`, `overlay_entry.cpp` | The game's text entry without SDL, Vulkan or the runtime: a request (digits or text, the prompt, the starting text, the lengths, a password) opened as the kit's keyboard on a `kit::Ui` of its own, and what closed it as the request's answer. A test drives it on a headless context |
 | `overlay_anim.h` | The opening and the closing as pure functions of one number: where the picture is and how round, how opaque the ground, the tab bar, the content and the hint bar are |
 
-Tests: `tests/ui/overlay/` (the animation's numbers, the view with a fake mod's tab in the real registry, the text
+Tests: `tests/runtime/ui/overlay/` (the animation's numbers, the view with a fake mod's tab in the real registry, the text
 entry's number pad and keyboard, golden images). The host needs the running game.
 
 Not here yet: a way back to the start screen without closing the game (the menu has none either), the mods

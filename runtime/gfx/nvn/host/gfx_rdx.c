@@ -1,6 +1,6 @@
 // The RenoDX tone mapper's programs (tools/shaders/renodx.py, loaded by gfx_shader.c): the specialization constants
 // renodx.py declares get their value written into the module itself, as the default of the OpSpecConstant, since no
-// pipeline gives those ids. Apart from gfx_shader.c so that tests/translator/test_rdx.py builds it alone.
+// pipeline gives those ids. Apart from gfx_shader.c so that tests/runtime/gfx/nvn/host/test_gfx_rdx.py builds it alone.
 #include <stdint.h>
 #include <string.h>
 

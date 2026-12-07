@@ -1,4 +1,4 @@
-// The UI kit's gallery: every widget in a few states, one page at a time, for the golden-image tests (tests/ui/) and
+// The UI kit's gallery: every widget in a few states, one page at a time, for the golden-image tests (tests/runtime/ui/) and
 // for looking at the kit in a window. It only draws through a kit::Ui: no window, no files, no settings.
 // After MKWMP's launcher/src/Mkwmp.App/Views/Dev/GalleryPage.xaml (github.com/anarqz/mkwmp, commit 77bbef6), released
 // under MIT in this repo by its author.

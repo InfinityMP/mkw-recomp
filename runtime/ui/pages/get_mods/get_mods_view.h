@@ -1,5 +1,5 @@
 // The Get Mods page's drawing (get_mods_view.cpp): GameBanana's Mario Kart World mods as a grid of cards over a source
-// of mods. The page (get_mods.cpp) gives it the runtime's GameBanana job (get_mods_gb.cpp); the tests (tests/ui/pages)
+// of mods. The page (get_mods.cpp) gives it the runtime's GameBanana job (get_mods_gb.cpp); the tests (tests/runtime/ui/pages)
 // give it a fake one, so nothing here knows cfg, a process, the mods' import, a window or a texture upload.
 #pragma once
 

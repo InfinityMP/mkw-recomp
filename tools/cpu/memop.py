@@ -1,7 +1,7 @@
 """One AArch64 word for the lifter's differential tests: its shape, and which registers hold its memory operand's base and
 index (capstone).
 
-Why: a differential test of the lifter (lift_game_diff.py, tests/cpu/test_lift_marks.py) points the base register into
+Why: a differential test of the lifter (lift_game_diff.py, tests/runtime/core/memory/test_memory_marks.py) points the base register into
 its test memory and keeps the index small, so the lifted C touches that memory and not a random address.
 A shape groups the words of one form (mnemonic and operands, registers and numbers abstracted) so a test can take a few
 of each. Module only: `from memop import mem_regs, shape` with tools/cpu on sys.path.

@@ -104,7 +104,7 @@ from machine import (
 import machine
 import nextsetup
 from beside import Beside
-from shaderstep import (  # noqa: F401  (spec_command: tests/launcher/test_setup.py)
+from shaderstep import (  # noqa: F401  (spec_command: tests/tools/prepare/test_prepare.py)
     PACK_VERSION,
     PAIRS_VERSION,
     ensure_pack,

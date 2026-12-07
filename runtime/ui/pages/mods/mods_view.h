@@ -1,5 +1,5 @@
 // The Mods page's drawing (mods_view.cpp): the launcher's Mods page over a source of mods. The page (mods.cpp) gives
-// it the runtime's mods logic (ui/launcher/mods.h); the tests (tests/ui/pages) give it a fake one, so nothing here
+// it the runtime's mods logic (ui/launcher/mods.h); the tests (tests/runtime/ui/pages) give it a fake one, so nothing here
 // knows cfg, the plugins, a window or a file dialog.
 #pragma once
 

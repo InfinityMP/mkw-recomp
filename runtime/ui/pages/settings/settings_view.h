@@ -1,5 +1,5 @@
 // The Settings page's drawing (settings_view.cpp): the launcher's [sidebar | rows] frame over a source of tabs and
-// rows. The page (settings.cpp) gives it the runtime's recorder; the tests (tests/ui/pages) give it a fake one, so
+// rows. The page (settings.cpp) gives it the runtime's recorder; the tests (tests/runtime/ui/pages) give it a fake one, so
 // nothing here knows cfg, the plugins or a window.
 #pragma once
 

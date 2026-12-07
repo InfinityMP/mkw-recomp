@@ -9,7 +9,8 @@ it can:
 - Runtime files edited since the last run (by mtime; without one, the working tree and HEAD's commit) that are all
   back end (runtime/gfx, runtime/shaders) refuse the run: a capture replays them in seconds (tools/test/replay.sh).
   Only `capture` (taking a new one, MKW_CAPTURE set) or `confirm` with a replay log newer than the change pass.
-- The tests under tests/ that cite a changed runtime file by path are run first (seconds); a failure refuses the run.
+- The tests of a changed runtime file (its mirror under tests/ or a test that cites it by path, tools/tests/affected.py)
+  are run first (seconds); a failure refuses the run.
 
 Only under Claude Code (CLAUDECODE=1); by hand nothing is asked. Used by tools/runner/launch.py, tools/run/windows.py
 and tools/run/why.sh (`python3 tools/runner/need.py check NAME`, the reasons on stderr, exit 1 when refused).
@@ -23,10 +24,12 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/tests"))
+import affected  # noqa: E402
 
 KINDS = {
     "cpu": "CPU-side runtime behaviour a replay does not run (lifted code, page marks, faults); the logic itself "
-           "goes first to a cut-out C test in tests/runtime (test_lazy_fault.py) or tools/cpu/lift_game_diff.py",
+           "goes first to a cut-out C test (tests/runtime/core/memory/test_memory_lazy_fault.py) or tools/cpu/lift_game_diff.py",
     "kernel": "what the kernel gives the game (SVC, threads, fibers): --probe-kernel first, then 40 s of --play",
     "load": "loading, files or the menus' sequence, which no capture holds",
     "screen": "a menu or picture only the game draws (no capture of it in build/cap)",
@@ -83,16 +86,8 @@ def replayed_since(root: Path, t: float) -> bool:
 
 
 def citing_tests(root: Path, files: list[str]) -> list[str]:
-    """Tests under tests/ that name one of the files by its path (how a cut-out test points at its source)."""
-    out = []
-    for t in sorted((root / "tests").rglob("test_*.py")):
-        try:
-            text = t.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        if any(f in text for f in files):
-            out.append(t.relative_to(root).as_posix())
-    return out
+    """The tests of the files: their mirror under tests/ and the tests that name them by path."""
+    return affected.tests_for(root, files)
 
 
 def run_tests(root: Path, tests: list[str]) -> str | None:
@@ -106,7 +101,7 @@ def run_tests(root: Path, tests: list[str]) -> str | None:
 
 def refusals(env: dict[str, str], run_dir: Path, name: str | None = None, root: Path = ROOT,
              checks: bool = True) -> list[str]:
-    """Why the run must not start ([] to go on). checks=False reads MKW_RUN_NEED only (a fake runtime in tests/run)."""
+    """Why the run must not start ([] to go on). checks=False reads MKW_RUN_NEED only (a fake runtime in tests/tools/runner)."""
     if not env.get("CLAUDECODE"):
         return []
     need = parse(env.get("MKW_RUN_NEED"))
