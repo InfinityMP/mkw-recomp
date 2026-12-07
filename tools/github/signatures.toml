@@ -103,6 +103,7 @@ what = "the unfinished Logic rate above 60 Hz runs the game too fast, and can st
 issue = 554
 wiki = "amd-polaris-on-linux-radv-stuck-at-the-loading-screen-after-first-write-to-level-10"
 all = ["first write to level 10 of 8192x8192", "RADV POLARIS"]
+fixed = "v0.1.21"
 what = "on Polaris with RADV the game stops right after the first writes to a large sparse texture's smallest levels"
 
 [[signature]]
