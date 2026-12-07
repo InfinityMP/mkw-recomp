@@ -6,6 +6,7 @@ Tests of [`tools/`](../../tools/), mirrored from the source tree ([tests/README.
 
 | File | What it checks |
 |---|---|
+| [analisis/](analisis/) | Tests of `tools/analisis/` |
 | [build/](build/) | Tests of `tools/build/` |
 | [cpu/](cpu/) | Tests of `tools/cpu/` |
 | [docs/](docs/) | Tests of `tools/docs/` |
