@@ -7,3 +7,4 @@ Tests of [`runtime/gfx/nvn/api/`](../../../../../runtime/gfx/nvn/api/), mirrored
 | File | What it checks |
 |---|---|
 | `test_nvn_api_cmd.py` | The command-buffer recording of runtime/gfx/nvn/api/nvn_api_cmd.c, cut from the real source with the guest CPU's arguments, the recording copies' index and the recording buffer's allocator scripted: |
+| `test_nvn_api_core.py` | Memory pools and device properties of runtime/gfx/nvn/api/nvn_api_core.c, cut from the source with the back end, the pool index and the platform's memory stubbed to count: |
