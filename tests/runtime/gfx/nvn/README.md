@@ -8,3 +8,4 @@ Tests of [`runtime/gfx/nvn/`](../../../../runtime/gfx/nvn/), mirrored from the s
 |---|---|
 | [api/](api/) | Tests of `runtime/gfx/nvn/api/` |
 | [host/](host/) | Tests of `runtime/gfx/nvn/host/` |
+| [tex/](tex/) | Tests of `runtime/gfx/nvn/tex/` |
