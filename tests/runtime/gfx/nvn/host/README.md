@@ -13,4 +13,5 @@ Tests of [`runtime/gfx/nvn/host/`](../../../../../runtime/gfx/nvn/host/), mirror
 | `test_gfx_shader_refl.py` | The reflection of a prepared shader (runtime/gfx/nvn/host/gfx_shader_refl.c gfx_shader_reflect), cut from the source with its JSON readers and fed .res.json texts; the resource lists, specialization and SPIR-V scan stubbed: |
 | `test_gfx_spirv_img.c` | The program `test_gfx_spirv_img.py` builds |
 | `test_gfx_spirv_img.py` | Integer-image shader variants: synthetic SPIR-V, production C, no game or GPU. |
+| `test_gfx_spirv_io.py` | Integer vertex inputs and fragment outputs (runtime/gfx/nvn/host/gfx_spirv_io.c spirv_int_io), cut from the source and run on SPIR-V written by hand; spirv-val checks the result where it is on PATH: |
 | `test_gfx_window_sdl.py` | The window decisions of runtime/gfx/nvn/host/gfx_window_sdl.c, cut from the real source against a scripted SDL: |
