@@ -14,7 +14,6 @@ Usage: uv run pytest tests/sm86/translate/glsl/test_core.py
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import struct
 import sys
 from pathlib import Path
@@ -25,25 +24,7 @@ SOURCE = ROOT / "sm86/translate/glsl/core.py"
 sys.path[:0] = [str(ROOT / "sm86/translate"), str(ROOT / "sm86/translate/frontend")]
 from glsl import core  # noqa: E402
 from program import Insn, Sph  # noqa: E402
-
-
-@dataclass
-class Item:  # sass_decode's ItemValue as the translator reads it
-    value: int
-    symbols: list[str] = field(default_factory=list)
-    slot_values: list[tuple[SimpleNamespace, int]] = field(default_factory=list)
-
-
-def signed(value: int, width: int = 24) -> Item:
-    return Item(value & ((1 << width) - 1), slot_values=[(SimpleNamespace(width=width), value)])
-
-
-def ins(op: str, pc: int = 0, **fields: int | str | Item) -> Insn:
-    f = {k: v if isinstance(v, Item) else Item(0, [v]) if isinstance(v, str) else Item(v) for k, v in fields.items()}
-    for p in ("Pg", "Pp"):  # a predicate comes with its @not
-        if p in f:
-            f.setdefault(f"{p}@not", Item(0))
-    return Insn(pc, 0, SimpleNamespace(mnemonic=op, cls=SimpleNamespace(name=op)), f)
+from sass_insn import Item, ins, signed  # noqa: E402
 
 
 def ldc(pc: int, rd: int, bank: int, word: int) -> Insn:

@@ -6,6 +6,7 @@ Tests of [`sm86/translate/glsl/`](../../../../sm86/translate/glsl/), mirrored fr
 
 | File | What it checks |
 |---|---|
+| `test_alu.py` | The translator's integer and half-float instructions (sm86/translate/glsl/alu.py) on instructions built by hand, the GLSL they give run as C++ over edge values: |
 | `test_bindless.py` | The bindless rewrite of a translated program (sm86/translate/glsl/bindless.py): bank and buffer reads become bounded reads through the per-draw row, nested indices included, and the classic declarations go. |
 | `test_common.py` | The GLSL helpers and tables of sm86/translate/glsl/common.py: LDSM and MOVM run as C++ on synthetic 32-, 64- and 128-lane subgroups, and the constants the runtime and the translator must agree on. |
 | `test_core.py` | The translator's core (sm86/translate/glsl/core.py) on instructions built by hand with the fields the decoder gives (no SASS assembler in the repo, no game programs): the pieces its fix commits changed. |
