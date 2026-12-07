@@ -8,3 +8,4 @@ Tests of [`runtime/core/base/`](../../../../runtime/core/base/), mirrored from t
 |---|---|
 | `test_cfg.py` | The one table of runtime/core/base/cfg.c (`rows[]`) holds each key once, in the shapes the runtime reads. |
 | `test_cfg_bool.py` | cfg_bool (runtime/core/base/cfg.c) reads the words a player writes for a yes/no setting, not only "0" and "1". |
+| `test_ctl.py` | MKW_CTL's command parser (runtime/core/base/ctl.c ctl_run), cut from the source with every command's target stubbed to print what it was given: |
