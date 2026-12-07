@@ -7,6 +7,7 @@ Tests of [`sm86/translate/glsl/`](../../../../sm86/translate/glsl/), mirrored fr
 | File | What it checks |
 |---|---|
 | `test_bindless.py` | The bindless rewrite of a translated program (sm86/translate/glsl/bindless.py): bank and buffer reads become bounded reads through the per-draw row, nested indices included, and the classic declarations go. |
+| `test_common.py` | The GLSL helpers and tables of sm86/translate/glsl/common.py: LDSM and MOVM run as C++ on synthetic 32-, 64- and 128-lane subgroups, and the constants the runtime and the translator must agree on. |
 | `test_core.py` | The translator's core (sm86/translate/glsl/core.py) on instructions built by hand with the fields the decoder gives (no SASS assembler in the repo, no game programs): the pieces its fix commits changed. |
 | `test_first_store.py` | The first-invocation store split (sm86/translate/glsl/first_store.py) on the preamble shapes MKW's programs have. |
 | `test_head_mesh_output.py` | Check the mesh compute wrapper against synthetic multi-tile vertex and primitive attributes. |
