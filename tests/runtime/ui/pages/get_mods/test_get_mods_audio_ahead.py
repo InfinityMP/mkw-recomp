@@ -13,7 +13,6 @@ Usage: uv run pytest tests/runtime/ui/pages/get_mods/test_get_mods_audio_ahead.p
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -23,9 +22,6 @@ import srccut
 ROOT = Path(__file__).resolve().parents[5]
 SOURCE = ROOT / "runtime/ui/pages/get_mods/get_mods_audio.cpp"
 
-# The cut holds the preview's state (std::string, std::vector, std::atomic): the Windows CI's clang is older than the
-# MSVC STL accepts (STL1000), so these run on Linux only (clang, and gcc in the pre-commit's second pass).
-pytestmark = pytest.mark.skipif(os.name == "nt", reason="the MSVC STL refuses the Windows CI's clang (STL1000)")
 
 HARNESS = r"""
 #include <cstdio>
@@ -87,7 +83,6 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
         + srccut.function(SOURCE, "void PreviewPrefetch(")
     }
     flags = ("-x", "c++", "-std=c++17", "-Wall", "-Werror", "-Wno-unused-function")
-    flags += ("-lstdc++",)  # std::string, std::vector and std::function
     exe = srccut.build(tmp_path_factory.mktemp("get_mods_audio_ahead"), HARNESS, cuts, flags=flags)
     r = srccut.run(exe)
     assert r.returncode == 0, r.stderr

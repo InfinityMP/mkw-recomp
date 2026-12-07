@@ -14,6 +14,7 @@ on main for the bug's reason.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -21,6 +22,15 @@ import subprocess
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+
+# C++ standard library types and headers. A C++ cut that uses them links libstdc++ (the C driver does not), and is
+# skipped on Windows: the CI's clang is older than the MSVC STL accepts (STL1000 in yvals_core.h; 7929bdf6 turned
+# setup-windows red). Without them a C++ cut builds everywhere, so harnesses keep to C headers when they can.
+STL = re.compile(r"#\s*include\s*<(string|vector|atomic|functional|map|unordered_map|memory|algorithm|mutex)>|\bstd::")
+
+
+def uses_stl(*texts: str) -> bool:
+    return any(STL.search(t) for t in texts)
 
 
 def compiler() -> str:
@@ -98,6 +108,10 @@ def build(
 ) -> Path:
     """Writes each cut under its file name and the harness as main.c in tmp, builds them, returns the program, linked
     with the C maths library (separate on Linux, in the C runtime on Windows: LNK1181 on m.lib)."""
+    cxx = "c++" in flags
+    stl = cxx and uses_stl(harness, *cuts.values())
+    if stl and os.name == "nt":
+        pytest.skip("a C++ cut with the STL: the MSVC STL refuses the Windows CI's clang (STL1000)")
     for file, text in cuts.items():
         (tmp / file).write_text(text, encoding="utf-8")
     (tmp / "main.c").write_text(harness, encoding="utf-8")
@@ -108,6 +122,7 @@ def build(
     cmd = [cc or compiler(), *flags, "-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE", str(tmp / "main.c")]
     cmd += ["-I", str(tmp), "-o", str(exe)]
     cmd += [] if os.name == "nt" else ["-lm"]
+    cmd += ["-lstdc++"] if stl else []
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, "build failed:\n" + r.stderr[-3000:]
     return exe

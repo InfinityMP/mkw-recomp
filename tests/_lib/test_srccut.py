@@ -26,3 +26,14 @@ def test_between_starts_at_the_line(tmp_path: Path) -> None:
     src = tmp_path / "a.c"
     src.write_text(C)
     assert srccut.between(src, "int f(", "// ---- end").startswith("static int f(")
+
+
+def test_a_cut_with_the_stl_is_known() -> None:
+    assert srccut.uses_stl("#include <vector>\n") and srccut.uses_stl("struct S { std::string s; };")
+    assert not srccut.uses_stl("#include <stdio.h>\nint f(void) { return 0; }\n")
+
+
+def test_a_cxx_cut_with_the_stl_links_its_library(tmp_path: Path) -> None:
+    harness = '#include <string>\n#include <stdio.h>\nint main() { std::string s = "ok"; puts(s.c_str()); return 0; }\n'
+    exe = srccut.build(tmp_path, harness, {}, flags=("-x", "c++", "-std=c++17"))
+    assert srccut.run(exe).stdout == "ok\n"
