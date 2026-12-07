@@ -6,6 +6,7 @@ Tests of [`runtime/gfx/vk/mem/`](../../../../../runtime/gfx/vk/mem/), mirrored f
 
 | File | What it checks |
 |---|---|
+| `test_vk_headroom.py` | The VRAM headroom's sizing and top-up of runtime/gfx/vk/mem/vk_headroom.c (block_size, vram_tight, anchor_size, room, top_up), cut from the real source over a scripted device (heaps, types, budgets) and VMA: |
 | `test_vk_mem_back_lazy_pool.py` | Run lazy Vulkan pool backing with synthetic allocation results. |
 | `test_vk_mem_log.py` | The memory layer's device class, mode and census in runtime/gfx/vk/mem/vk_mem_log.c, cut from the real source with the device's heaps, the pools and the logs scripted: |
 | `test_vk_mem_mirror.py` | The VRAM mirror's copy lists in runtime/gfx/vk/mem/vk_mem_mirror.c, cut from the real source with the command buffer scripted (each vkCmdCopyBuffer printed): |
