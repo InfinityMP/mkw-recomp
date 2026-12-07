@@ -4,6 +4,8 @@
 Why: tests/ only covered what was written after it (07/12/2026); the order to fill it in is where bugs happened,
 the `fix` commits that touched each file, not a coverage percentage (Adrià 07/12/2026, "por historial de fallos").
 A file counts as tested when tools/tests/affected.py finds a test for it (its mirror or a citation by path).
+runtime/probes/ is left out: the --probe-* self-tests are tests already, and a fix that touched one is a fix of the
+code it checks, which counts on its own (Adrià 07/12/2026).
 
 Usage: uv run tools/tests/gaps.py [--since 2026-10-01] [--top 40] [PREFIX...]   (default prefixes: runtime tools sm86 recomp)
        --zones   one line per folder two levels deep: files, tested, fix commits on untested files
@@ -22,6 +24,7 @@ sys.path.insert(0, str(ROOT / "tools/tests"))
 import affected  # noqa: E402
 
 CODE = (".c", ".cpp", ".py", ".sh")  # a header's fix is tested through the sources that include it
+SELF_TESTS = ("runtime/probes/",)  # the --probe-* self-tests, built into the binary
 
 
 def git(*args: str) -> str:
@@ -37,7 +40,7 @@ def fixes(since: str, prefixes: list[str]) -> Counter[str]:
 
 def sources(prefixes: list[str]) -> list[str]:
     files = git("ls-files", "--", *prefixes).splitlines()
-    return [f for f in files if f.endswith(CODE) and "/third_party/" not in f and not f.startswith("tests/")]
+    return [f for f in files if f.endswith(CODE) and "/third_party/" not in f and not f.startswith(("tests/", *SELF_TESTS))]
 
 
 def main() -> int:
