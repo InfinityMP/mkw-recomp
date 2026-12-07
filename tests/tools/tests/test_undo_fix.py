@@ -1,0 +1,38 @@
+"""tools/tests/undo_fix.py: the undo blocks replace text found exactly once, and the test's copy takes its folder's
+conftest.py with ROOT at the repo (a copy in a temporary folder cannot count parents of its own path).
+
+Usage: uv run pytest tests/tools/tests/test_undo_fix.py
+"""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+SOURCE = ROOT / "tools/tests/undo_fix.py"
+
+
+@pytest.fixture(scope="module")
+def uf() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("undo_fix", SOURCE)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_undo_replaces_each_block_once(uf: ModuleType) -> None:
+    assert uf.undo("a b c", "<<<<\nb\n====\nB\n>>>>\n") == "a B c"
+    with pytest.raises(ValueError, match="2 times"):
+        uf.undo("b b", "<<<<\nb\n====\nB\n>>>>\n")
+
+
+def test_the_conftest_beside_the_test_goes_with_root_at_the_repo(uf: ModuleType, tmp_path: Path) -> None:
+    test = tmp_path / "test_x.py"
+    assert uf.conftest(test) is None
+    (tmp_path / "conftest.py").write_text("ROOT = Path(__file__).resolve().parents[5]\nX = ROOT / 'a'\n")
+    assert uf.conftest(test) == f'ROOT = Path(r"{uf.ROOT}")\nX = ROOT / \'a\'\n'

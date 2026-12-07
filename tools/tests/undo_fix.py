@@ -52,7 +52,19 @@ def point_test(test: str, rel: str, copy: Path) -> str:
     text, n = re.subn(rf'^(\w+) = ROOT / "{re.escape(rel)}"$', rf'\1 = Path(r"{copy}")', test, flags=re.M)
     if n != 1:
         raise ValueError(f'the test has no single line NAME = ROOT / "{rel}"')
+    return root_at_repo(text)
+
+
+def root_at_repo(text: str) -> str:
+    """text with its first `ROOT = ...` line at the repo (a copy elsewhere cannot count parents of its own path)."""
     return re.sub(r"^ROOT = .*$", f'ROOT = Path(r"{ROOT}")', text, count=1, flags=re.M)
+
+
+def conftest(test: Path) -> str | None:
+    """The conftest.py beside test with ROOT at the repo, for the test's copy (its fixtures: the cut headers of
+    tests/runtime/gfx/vk/device), or None when there is none."""
+    c = test.parent / "conftest.py"
+    return root_at_repo(c.read_text(encoding="utf-8")) if c.is_file() else None
 
 
 def main() -> int:
@@ -70,6 +82,8 @@ def main() -> int:
             copy.write_text(undo(source.read_text(encoding="utf-8"), sys.stdin.read()), encoding="utf-8")
             test = Path(tmp) / a.test.name
             test.write_text(point_test(a.test.read_text(encoding="utf-8"), rel, copy), encoding="utf-8")
+            if (fixtures := conftest(a.test)) is not None:
+                (Path(tmp) / "conftest.py").write_text(fixtures, encoding="utf-8")
         except ValueError as e:
             print(f"{label}: {e}", file=sys.stderr)
             return 2

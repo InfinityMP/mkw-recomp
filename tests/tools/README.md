@@ -20,3 +20,4 @@ Tests of [`tools/`](../../tools/), mirrored from the source tree ([tests/README.
 | [runner/](runner/) | Tests of `tools/runner/` |
 | [shaders/](shaders/) | Tests of `tools/shaders/` |
 | [test/](test/) | Tests of `tools/test/` |
+| [tests/](tests/) | Tests of `tools/tests/` |
