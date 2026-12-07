@@ -7,3 +7,4 @@ Tests of [`tools/test/`](../../../tools/test/), mirrored from the source tree ([
 | File | What it checks |
 |---|---|
 | `test_replay.py` | tools/test/replay.sh copied into a model tree whose helpers (gpu_ok.sh, avail.sh, job.sh) are stand-ins: |
+| `test_skip_bisect.py` | tools/test/skip_bisect.py's pixel count and bisection, with the replay and Pillow stubbed: |
