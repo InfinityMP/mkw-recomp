@@ -8,4 +8,5 @@ Tests of [`runtime/core/diag/`](../../../../runtime/core/diag/), mirrored from t
 |---|---|
 | `test_frames.py` | The per-present rows of MKW_FRAMES (runtime/core/diag/frames.c frames_row), cut from the source with the clocks and the file stood in: |
 | `test_perf.py` | The A/B switches (runtime/core/diag/perf.c rt_ab, rt_knob), cut from the source with the clocks stubbed: |
+| `test_prof_win.py` | The counting and the frame window of the Windows sampling profiler, runtime/core/diag/prof_win.c (count_rip, count_stack, the MKW_PROFILE_FRAMES parsing, prof_sampler_frame), cut from the real source and built without windows.h, so it runs on every CI: |
 | `test_seqwatch.py` | Where the menu phase watch reads its table (runtime/core/diag/seqwatch.c seqwatch_init), the lines cut from the source and run in a folder of the test: |
