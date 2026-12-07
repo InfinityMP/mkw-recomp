@@ -31,6 +31,13 @@ def test_undo_replaces_each_block_once(uf: ModuleType) -> None:
         uf.undo("b b", "<<<<\nb\n====\nB\n>>>>\n")
 
 
+def test_a_windows_path_goes_as_written(uf: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(uf, "ROOT", Path(r"D:\games\work"))  # \g, \w: escapes to re.sub's replacement text
+    test = 'ROOT = Path(__file__)\nSOURCE = ROOT / "runtime/a.c"\n'
+    out = uf.point_test(test, "runtime/a.c", Path(r"D:\tmp\new\a.c"))
+    assert out == f'ROOT = Path(r"{Path(r"D:\games\work")}")\nSOURCE = Path(r"{Path(r"D:\tmp\new\a.c")}")\n'
+
+
 def test_the_conftest_beside_the_test_goes_with_root_at_the_repo(uf: ModuleType, tmp_path: Path) -> None:
     test = tmp_path / "test_x.py"
     assert uf.conftest(test) is None

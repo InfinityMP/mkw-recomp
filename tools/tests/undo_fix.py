@@ -49,7 +49,8 @@ def undo(text: str, blocks: str) -> str:
 
 def point_test(test: str, rel: str, copy: Path) -> str:
     """The test's text with ROOT at the repo and its line naming rel at the copy."""
-    text, n = re.subn(rf'^(\w+) = ROOT / "{re.escape(rel)}"$', rf'\1 = Path(r"{copy}")', test, flags=re.M)
+    # replacements by function: a Windows path's backslashes are not escapes
+    text, n = re.subn(rf'^(\w+) = ROOT / "{re.escape(rel)}"$', lambda m: f'{m[1]} = Path(r"{copy}")', test, flags=re.M)
     if n != 1:
         raise ValueError(f'the test has no single line NAME = ROOT / "{rel}"')
     return root_at_repo(text)
@@ -57,7 +58,7 @@ def point_test(test: str, rel: str, copy: Path) -> str:
 
 def root_at_repo(text: str) -> str:
     """text with its first `ROOT = ...` line at the repo (a copy elsewhere cannot count parents of its own path)."""
-    return re.sub(r"^ROOT = .*$", f'ROOT = Path(r"{ROOT}")', text, count=1, flags=re.M)
+    return re.sub(r"^ROOT = .*$", lambda _: f'ROOT = Path(r"{ROOT}")', text, count=1, flags=re.M)
 
 
 def conftest(test: Path) -> str | None:
