@@ -6,4 +6,5 @@ Tests of [`recomp/`](../../recomp/), mirrored from the source tree ([tests/READM
 
 | File | What it checks |
 |---|---|
+| `test_gen.py` | The recompiler's driver recomp/gen.py on hand-assembled code and scripted files: |
 | `test_patches_mods.py` | Code patches shipped by mods (recomp/patches.py load_mods): a mod.json's spans and sites merged into the table. |
