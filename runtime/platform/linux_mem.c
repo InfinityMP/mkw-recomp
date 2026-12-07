@@ -137,7 +137,9 @@ int plat_mem_reserve(uint64_t addr, uint64_t n, int watch) {
         pstate = p == MAP_FAILED ? NULL : p;
     }
     if (watch && ww_fd < 0 && pm_fd < 0) ww_open();
-    void *p = pstate && addr + n <= PS_LIMIT
+    // Above the guest's window (the page marks table, RT_MARKS_BASE) a range has no page state (ps_set skips it); one
+    // across PS_LIMIT is refused. Every start died on the marks table when only ranges below it were allowed.
+    void *p = pstate && (addr + n <= PS_LIMIT || addr >= PS_LIMIT)
                   ? mmap((void *)(uintptr_t)addr, n, PROT_NONE,
                          MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0)
                   : MAP_FAILED;
