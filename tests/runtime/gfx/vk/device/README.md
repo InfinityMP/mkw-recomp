@@ -6,6 +6,7 @@ Tests of [`runtime/gfx/vk/device/`](../../../../../runtime/gfx/vk/device/), mirr
 
 | File | What it checks |
 |---|---|
+| `conftest.py` | Fixtures of the tests in this folder and below |
 | `test_vk_backend_flip_pace.py` | Check frame generation's requested-step placement on the display's vblank clock, and without it. |
 | `test_vk_caps.py` | The device decisions of runtime/gfx/vk/device/vk_caps.c vk_caps_init (subgroup pin, wide compute waves, the driver id and RADV on GFX9), cut from the source between the properties it reads and its log lines, and fed the properties of the GPUs that needed them: |
 | `test_vk_defaults.py` | The memory caps a player gets with nothing set (runtime/gfx/vk/device/vk_defaults.c), built alone with the C compiler at hand and checked on the GPUs players have reported. |
@@ -15,5 +16,6 @@ Tests of [`runtime/gfx/vk/device/`](../../../../../runtime/gfx/vk/device/), mirr
 | `test_vk_gpu_check.py` | The pipeline caches' device and driver key (runtime/gfx/vk/device/vk_gpu_check.c key_of, vk_gpu_key_of), cut from the source: "vendor:device:" and the driver's 32-hex-digit pipelineCacheUUID, so a driver update changes the key and the setup warms the pipelines again (e88abb3f, #1034, #1051: 133 s of compiling with nothing on screen), and the prewarm's stuck list keys on the same text (ae411b08, #1031). |
 | `test_vk_place.py` | Where runtime/gfx/vk/device/vk_place.c puts the frame's threads (vk_replay_place), cut from the real source and run on model CPUs (cores, L3 groups, fast and slow processors) that print each affinity call: |
 | `test_vk_pstate.py` | The GPU's power caps in the log (runtime/gfx/vk/device/vk_pstate.c power_check), cut from the source over a model hwmon folder: on the Steam Deck Steam's TDP limit lowers them, and at 8 W instead of 15 W races ran at 0.34-0.82x with nothing in the log saying why (8098bba2, #753). |
+| `test_vk_rec_reuse.py` | The recorder ring's side of MKW_REUSE, runtime/gfx/vk/device/vk_rec_reuse.c, built whole over a model of the ring (vk_rec.c's rec_put pads to the end as the real one does) and the real packet structs of vk_rec_int.h: |
 | `test_vk_sync.py` | When the GPU hang report comes (hang_ns in runtime/gfx/vk/device/vk_sync.c), cut from the real source with the amdgpu parameter file scripted: on amdgpu after two fifths of its lockup_timeout, at least 1 s, so the report comes before the kernel resets the GPU (6d34e070, a9c89265: a 5 s report lost that race on the Steam Deck's 5 s timeout); after 1 s when the parameter is unavailable or 0 (the kernel default, 2 s upstream, 10 s on older kernels: 2fd81d0d); 5 s elsewhere and with no kernel timeout (-1); MKW_GPU_HANG_MS sets it. |
 | `test_vk_sync_ts.py` | The GPU timing of the part being recorded (runtime/gfx/vk/device/vk_sync_ts.c), cut from the source: |
