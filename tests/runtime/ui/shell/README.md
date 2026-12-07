@@ -7,6 +7,7 @@ Tests of [`runtime/ui/shell/`](../../../../runtime/ui/shell/), mirrored from the
 | File | What it checks |
 |---|---|
 | [golden/](golden/) | Images the tests here compare with |
+| [host/](host/) | Tests of `runtime/ui/shell/host/` |
 | [registry/](registry/) | Tests of `runtime/ui/shell/registry/` |
 | `test_shell.cpp` | The program `test_shell.py` builds |
 | `test_shell.py` | The native start screen's shell (runtime/ui/shell) and its home (runtime/ui/pages/home/home.cpp) without a window, GPU, SDL or runtime: test_shell.cpp is built with the shell's stack, view and mod-page renderer, the home, the real UI registry (registry.c, compiled as C), the page titles, the UI kit, ImGui's four .cpp files and the rasteriser of tests/_lib/ui; the other core pages and the runtime's state are stubs inside the test. |
