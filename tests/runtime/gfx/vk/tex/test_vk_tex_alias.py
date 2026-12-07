@@ -321,7 +321,8 @@ int main(int argc, char **argv) {
         e->released = 1, nreleased = 1;
         put(e);
         tex_t t = {(void *)(uintptr_t)GUEST, {1, 64, 64, 0, 0, 0, 0, 0, 0}, {16384}};
-        printf("same %d released %d nreleased %d\n", entry_of(&t) == e, e->released, nreleased);
+        int same = entry_of(&t) == e;   // before the printf: MSVC's ABI evaluates its arguments right to left
+        printf("same %d released %d nreleased %d\n", same, e->released, nreleased);
     }
     if (!strcmp(s, "written")) {   // argv[2]: small, pitch, big, plain, failed-read
         const char *w = argv[2];
