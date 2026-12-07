@@ -9,6 +9,7 @@ Tests of [`runtime/gfx/nvn/api/`](../../../../../runtime/gfx/nvn/api/), mirrored
 | `test_nvn_api_cmd.py` | The command-buffer recording of runtime/gfx/nvn/api/nvn_api_cmd.c, cut from the real source with the guest CPU's arguments, the recording copies' index and the recording buffer's allocator scripted: |
 | `test_nvn_api_core.py` | Memory pools and device properties of runtime/gfx/nvn/api/nvn_api_core.c, cut from the source with the back end, the pool index and the platform's memory stubbed to count: |
 | `test_nvn_api_obj.py` | The window's present interval of runtime/gfx/nvn/api/nvn_api_obj.c, cut from the source with the log counted: |
+| `test_nvn_cmd_copies.py` | The recording copies of runtime/gfx/nvn/api/nvn_cmd_copies.c, cut from the real source (with its real nvn_hmap.h) and driven through their entry points with a fake replay counter: |
 | `test_nvn_dstk.py` | Draw call stacks (runtime/gfx/nvn/api/nvn_dstk.c, ctl "drawstacks N"), the whole file built with a model guest stack: |
 | `test_nvn_ext.py` | The device's timestamps (runtime/gfx/nvn/api/nvn_ext.c), cut from the source: |
 | `test_nvn_qorder.py` | Whether the game's two queues are ordered by their event waits (runtime/gfx/nvn/api/nvn_qorder.c mode), cut from the source with perf.c's rt_knob: |
