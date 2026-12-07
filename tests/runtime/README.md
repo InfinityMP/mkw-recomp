@@ -8,6 +8,7 @@ Tests of [`runtime/`](../../runtime/), mirrored from the source tree ([tests/REA
 |---|---|
 | [audio/](audio/) | Tests of `runtime/audio/` |
 | [core/](core/) | Tests of `runtime/core/` |
+| [cpu/](cpu/) | Tests of `runtime/cpu/` |
 | [gfx/](gfx/) | Tests of `runtime/gfx/` |
 | [input/](input/) | Tests of `runtime/input/` |
 | [platform/](platform/) | Tests of `runtime/platform/` |
