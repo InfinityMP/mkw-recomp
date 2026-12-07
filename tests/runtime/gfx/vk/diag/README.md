@@ -7,3 +7,4 @@ Tests of [`runtime/gfx/vk/diag/`](../../../../../runtime/gfx/vk/diag/), mirrored
 | File | What it checks |
 |---|---|
 | `test_vk_crumbs_idle.py` | Check the breadcrumb report's idle test on device-loss marker words. |
+| `test_vk_rtstats.py` | The checking threads of runtime/gfx/vk/diag/vk_rtstats.c (MKW_RTSTATS), cut from the source with threads that run when joined, so the order is fixed: |
