@@ -1,0 +1,154 @@
+"""Draw-side decisions of runtime/gfx/vk/exec/vk_exec_draw.c that need no GPU, cut from the real source:
+
+- cs_answers: the compute program's TEX/IMG bindings with an integer-format view bound are read as integer images
+  (a float image over an integer view is undefined; Intel Arc drew the race black, #64, 4d8830fb); arrays, bindings
+  past 63, unbound slots and buffer textures are left as float, and MKW_INT_IMAGES=0 keeps them all float.
+- the shadow-map census (MKW_SHADOW_DRAWS): runs of draws into a shadow map and its distinct maps (8 at most) are
+  counted; a second run is published to the queue order at once, on the replay thread only. The walk of a submission
+  in chunks takes the census and commits it only if the frame did not turn over meanwhile (#600: chunk threads only
+  read it).
+
+Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_draw.py
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+import srccut
+
+ROOT = Path(__file__).resolve().parents[5]
+SOURCE = ROOT / "runtime/gfx/vk/exec/vk_exec_draw.c"
+HEADER = ROOT / "runtime/gfx/vk/exec/vk_exec.h"
+
+HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define NVN_STAGE_CS 5
+enum { GFX_RES_TEX = 1, GFX_RES_IMG = 2 };
+enum { GFX_TYPE_FLOAT, GFX_TYPE_UINT, GFX_TYPE_SINT };
+static const char *cfg_get(const char *k) { return getenv(k); }
+typedef struct { int32_t binding, slot; uint16_t type; uint16_t count; } GfxShaderRes;
+typedef struct { uint64_t img_uint, img_sint; } GfxShaderAnswers;
+typedef struct GfxShader GfxShader;
+typedef struct { uint64_t img[8][32], tex[8][128]; struct { const void *depth; } rt; int shadow; } VkExec;
+
+// the program's resources and the format each bound handle has: uint for handles 0x1xx, sint for 0x2xx
+static const GfxShaderRes tex_res[] = {
+    {0, 0, 3, 1},     // 2D, uint view
+    {1, 1, 3, 1},     // 2D, float view
+    {2, 2, 2, 1},     // buffer texture: left as float
+    {3, 3, 0x103, 4}, // array: left
+    {70, 4, 3, 1},    // binding past 63: left
+    {5, -1, 3, 1},    // no slot
+};
+static const GfxShaderRes img_res[] = {{8, 0, 3, 1}, {9, 1, 3, 1}, {10, 40, 3, 1}};   // slot 40: past the images
+static int gfx_shader_resources(const GfxShader *s, int kind, const GfxShaderRes **res) {
+    (void)s;
+    *res = kind == GFX_RES_IMG ? img_res : tex_res;
+    return kind == GFX_RES_IMG ? 3 : 6;
+}
+static int vk_exec_res_numeric(uint64_t h, const GfxShaderRes *r, int storage) {
+    (void)r, (void)storage;
+    return h >> 8 == 1 ? GFX_TYPE_UINT : h >> 8 == 2 ? GFX_TYPE_SINT : GFX_TYPE_FLOAT;
+}
+
+#include "shadow_h.inc"
+static VkExecShadow SH;
+static int qo_few = 5, in_chunk;
+static uint64_t frame_now = 1;
+static int vk_exec_in_chunk(void) { return in_chunk; }
+static void nvn_qorder_views(int runs) { printf("views %d\n", runs); }
+static void shadow_init(void) {}
+static void shadow_frame(void) { if (SH.frame != frame_now) memset(&SH, 0, sizeof SH), SH.frame = frame_now; }
+static int shadow_is(const VkExec *ex) { return ex->shadow; }
+
+#include "draw.inc"
+
+int main(int argc, char **argv) {
+    (void)argc;
+    const char *s = argv[1];
+    static VkExec ex;
+    if (!strcmp(s, "answers")) {
+        ex.tex[NVN_STAGE_CS][0] = 0x101, ex.tex[NVN_STAGE_CS][1] = 0x5, ex.tex[NVN_STAGE_CS][2] = 0x101;
+        ex.tex[NVN_STAGE_CS][3] = 0x101, ex.tex[NVN_STAGE_CS][4] = 0x101;
+        ex.img[NVN_STAGE_CS][0] = 0x201, ex.img[NVN_STAGE_CS][1] = 0x102;
+        GfxShaderAnswers a = {0, 0};
+        cs_answers(&ex, (const GfxShader *)&ex, &a);   // any program: its resources are the tables above
+        printf("uint %#llx sint %#llx\n", (unsigned long long)a.img_uint, (unsigned long long)a.img_sint);
+    }
+    if (!strcmp(s, "census")) {   // shadow, shadow (same run), other, shadow (2nd run), 10 maps in a 3rd run
+        static int depth[10];
+        int seq[] = {1, 1, 0, 1, 0};
+        for (int i = 0; i < 5; i++) ex.shadow = seq[i], ex.rt.depth = &depth[0], shadow_count(&SH, &ex, ex.shadow, 1);
+        for (int i = 0; i < 10; i++) ex.shadow = 1, ex.rt.depth = &depth[i], shadow_count(&SH, &ex, 1, 1);
+        printf("runs %d maps %d qo_few %d\n", SH.runs, SH.nmaps, qo_few);
+    }
+    if (!strcmp(s, "walk")) {   // argv[2]: the frame turns over during the walk
+        VkExecShadow c;
+        vk_exec_shadow_walk(&c, NULL, VK_SHADOW_BEGIN);
+        ex.shadow = 1, vk_exec_shadow_walk(&c, &ex, VK_SHADOW_DRAW);
+        ex.shadow = 0, vk_exec_shadow_walk(&c, &ex, VK_SHADOW_DRAW);
+        ex.shadow = 1, vk_exec_shadow_walk(&c, &ex, VK_SHADOW_DRAW);
+        printf("walk runs %d, census %d\n", c.runs, SH.runs);
+        if (argc > 2) frame_now++, shadow_frame();
+        vk_exec_shadow_walk(&c, NULL, VK_SHADOW_COMMIT);
+        printf("committed census %d\n", SH.runs);
+    }
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cuts = {
+        "shadow_h.inc": srccut.between(HEADER, "typedef struct {\n    uint64_t frame;", "void vk_exec_shadow_walk("),
+        "draw.inc": srccut.function(SOURCE, "static void cs_answers(")
+        + srccut.function(SOURCE, "static void shadow_count(")
+        + srccut.function(SOURCE, "void vk_exec_shadow_walk("),
+    }
+    flags = ("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function")
+    return srccut.build(tmp_path_factory.mktemp("vk_exec_draw"), HARNESS, cuts, flags=flags)
+
+
+def out(exe: Path, *args: str, **env: str) -> list[str]:
+    old = {k: os.environ.pop(k, None) for k in ("MKW_INT_IMAGES", *env)}
+    os.environ.update(env)
+    try:
+        r = srccut.run(exe, *args)
+    finally:
+        for k, v in old.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+    assert r.returncode == 0, r.stderr
+    return r.stdout.splitlines()
+
+
+def test_integer_views_make_integer_images(exe: Path) -> None:
+    # texture binding 0 (uint view) and image 9 (uint), image 8 (sint); the rest stay float
+    assert out(exe, "answers") == ["uint 0x201 sint 0x100"]
+
+
+def test_int_images_off_keeps_them_float(exe: Path) -> None:
+    assert out(exe, "answers", MKW_INT_IMAGES="0") == ["uint 0 sint 0"]
+
+
+def test_shadow_census_counts_runs_and_maps(exe: Path) -> None:
+    # the second run is published at once (and resets the few-views count); 10 maps, 8 kept
+    assert out(exe, "census") == ["views 2", "views 3", "runs 3 maps 8 qo_few 0"]
+
+
+def test_the_walk_commits_its_census(exe: Path) -> None:
+    assert out(exe, "walk") == ["walk runs 2, census 0", "views 2", "committed census 2"]
+
+
+def test_the_walk_drops_its_census_when_the_frame_turned_over(exe: Path) -> None:
+    assert out(exe, "walk", "turned") == ["walk runs 2, census 0", "committed census 0"]  # #600
