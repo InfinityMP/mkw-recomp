@@ -284,3 +284,9 @@ issue = 950
 wiki = "amd-on-windows-crash-in-amdvlk64dll-when-the-menu-opens-reading-address-0xffffffffffffffff"
 all = ["amdvlk64.dll+0x245360", "0xffffffffffffffff"]
 what = "the AMD driver crashes in vkMapMemory when the in-game menu opens: ImGui's vertex buffer kept freed memory after a failed allocation"
+
+[[signature]]
+issue = 1157
+wiki = "amd-on-windows-crash-in-amdvlk64dll-at-the-title-with-a-2025-driver-rx-7000--rx-9000"
+all = ["(LLPC)\" (id 1, version 2.0.373", "FATAL:", "amdvlk64.dll+"]
+what = "AMD's 2025 Windows driver with the LLPC compiler (internal version 2.0.373) crashes in amdvlk64.dll while it builds a pipeline at the title; 26.x drivers start"
