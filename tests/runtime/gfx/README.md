@@ -6,5 +6,6 @@ Tests of [`runtime/gfx/`](../../../runtime/gfx/), mirrored from the source tree 
 
 | File | What it checks |
 |---|---|
+| [cap/](cap/) | Tests of `runtime/gfx/cap/` |
 | [nvn/](nvn/) | Tests of `runtime/gfx/nvn/` |
 | [vk/](vk/) | Tests of `runtime/gfx/vk/` |
