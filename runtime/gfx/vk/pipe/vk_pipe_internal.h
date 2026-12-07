@@ -17,7 +17,8 @@ typedef struct {
     PlatMutex lock;
     volatile int32_t ready;
     VkDevice device;
-    VkPipelineCache cache;
+    VkPipelineCache cache;             // vk_pipe_cache.c: the cache file as loaded (with an index: not saved again)
+    VkPipelineCache delta, delta_old;  // what this run builds that the file has not got; the one before a compaction
     uint32_t max_push;
     int draw_cache;                    // MKW_DRAW_CACHE: no push sets, uniform buffers dynamic (vk_exec_dcache.c)
     uint32_t smem_limit;               // workgroup memory for spirv_clamp_shared (MKW_VK_SHARED_LIMIT lowers it)
@@ -260,6 +261,14 @@ void keys_open(void);
 void cache_load(VkCtx *c);   // under P.lock, at ensure_init
 void cache_save(void);
 void cache_destroy(void);
+// The cache a pipeline or library is created with, by an id stable across runs (cache_id_*), and its record after a
+// successful creation with the feedback chained by cache_feedback (fb may be NULL).
+uint64_t cache_id_gkey(const GKey *k);
+uint64_t cache_id_lib(int kind, const void *key);
+uint64_t cache_id_cs(const GfxShader *cs, uint32_t first);
+VkPipelineCache cache_for(uint64_t id);
+const void *cache_feedback(VkPipelineCreationFeedbackCreateInfo *ci, VkPipelineCreationFeedback *fb, const void *next);
+void cache_built(uint64_t id, VkPipelineCache used, const VkPipelineCreationFeedback *fb);
 void workers_drain(void);
 VkPipeline pipe_graphics(const VkPipeState *s, const VkPipeInfo **info, int async, int *pending, uint32_t wait_ms,
                            int low);

@@ -24,8 +24,10 @@ STATE = "setup-state.json"
 OUTPUTS = ("mkwgame.so", "mkwgame.dll", "mkwgame.dll.pdb", "mkwgame.id", "pipeline-pairs.bin", "spirv",
            "spirv-renodx")  # with STATE
 # the warm step's (prepare.warm): copies, not links, since the runtime appends to the keys and rewrites the cache; the
-# mark is the prewarm's guard against a driver that dies in it (vk_pipe_keys.c prewarm_mark)
-WARMED = ("pipeline-cache.bin", "pipeline-keys.bin", "pipeline-keys.prewarm")
+# mark is the prewarm's guard against a driver that dies in it (vk_pipe_keys.c prewarm_mark); the cache's index and
+# its new pipelines go with it (vk_pipe_cache.c): an index carried without its cache would name entries it has not got
+WARMED = ("pipeline-cache.bin", "pipeline-cache-new.bin", "pipeline-cache.idx", "pipeline-keys.bin",
+          "pipeline-keys.prewarm")  # fmt: skip
 PROMOTED = (*OUTPUTS, *WARMED, STATE)
 JOURNAL = "promotion.json"
 

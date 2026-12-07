@@ -33,7 +33,8 @@
 // binding strides only); and, where VK_EXT_extended_dynamic_state3 offers them, depth clamp, polygon mode, blend enables,
 // equations, write masks and alpha to coverage. The key holds the rest: shaders, target formats, sample count, topology
 // class, depth clip mode, logic op and what is not dynamic on the GPU. The VkPipelineCache persists to
-// pipeline-cache.bin next to mkw (MKW_PIPELINE_CACHE overrides the path).
+// pipeline-cache.bin next to mkw (MKW_PIPELINE_CACHE overrides the path), what later runs built beside it in
+// pipeline-cache-new.bin, with their index (vk_pipe_cache.c).
 //
 // Provenance: the NVN -> Vulkan enum mappings (blend factors and equations, compare functions, stencil ops), the vertex
 // format table with its 3-component fallback and the pipeline cache file handling follow LAS Recomp
@@ -800,9 +801,15 @@ static VkPipeline create_mesh(const VkPipeState *s, const GKey *k, const Layout 
                                        .stageCount = n, .pStages = st, .pViewportState = &vp, .pRasterizationState = &rs,
                                        .pMultisampleState = &ms, .pDepthStencilState = &ds, .pColorBlendState = &cb,
                                        .pDynamicState = &dy, .layout = l->layout};
+    VkPipelineCreationFeedbackCreateInfo fci;
+    VkPipelineCreationFeedback fb;
+    pi.pNext = cache_feedback(&fci, &fb, pi.pNext);
+    uint64_t cid = cache_id_gkey(k);
+    VkPipelineCache pc = cache_for(cid);
     uint64_t p0 = perf_begin();
-    VkResult r = vkCreateGraphicsPipelines(P.device, P.cache, 1, &pi, NULL, &pipe);
+    VkResult r = vkCreateGraphicsPipelines(P.device, pc, 1, &pi, NULL, &pipe);
     perf_end(PERF_PIPE, p0);
+    if (r == VK_SUCCESS) cache_built(cid, pc, &fb);
     if (r != VK_SUCCESS) {
         rt_log("vk_pipeline: mesh pipeline creation failed (%d)", (int)r);
         pipe = VK_NULL_HANDLE;
@@ -1068,9 +1075,15 @@ VkPipeline create_graphics(const VkPipeState *s, const GKey *k, const Layout *l,
     if (k->fbl & 2) pi.flags |= VK_PIPELINE_CREATE_DEPTH_STENCIL_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT;
     if (vk_ctx()->has_exec_stats) pi.flags |= VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR;
     if (vk_ctx()->has_exec_stats && cfg_get("MKW_SPEC_ISA")) pi.flags |= VK_PIPELINE_CREATE_CAPTURE_INTERNAL_REPRESENTATIONS_BIT_KHR;
+    VkPipelineCreationFeedbackCreateInfo fci;
+    VkPipelineCreationFeedback fb;
+    pi.pNext = cache_feedback(&fci, &fb, pi.pNext);
+    uint64_t cid = cache_id_gkey(k);
+    VkPipelineCache pc = cache_for(cid);
     uint64_t p0 = perf_begin();
-    VkResult r = vkCreateGraphicsPipelines(P.device, P.cache, 1, &pi, NULL, &pipe);
+    VkResult r = vkCreateGraphicsPipelines(P.device, pc, 1, &pi, NULL, &pipe);
     perf_end(PERF_PIPE, p0);   // counts on the render thread only, so background builds stay out of it
+    if (r == VK_SUCCESS) cache_built(cid, pc, &fb);
     if (r != VK_SUCCESS) {
         rt_log("vk_pipeline: vkCreateGraphicsPipelines failed (%d)", (int)r);
         pipe = VK_NULL_HANDLE;

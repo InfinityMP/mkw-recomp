@@ -170,7 +170,13 @@ static VkPipeline lib_create(int kind, const VkPipeState *s, const GKey *k, VkPi
         rt_log("vk_pipeline: compiling %s %s thread %u", kind == LIB_PR ? "vs" : "fs", sk ? hex : "(none)", plat_thread_id());
         fflush(stderr);
     }
-    if (vkCreateGraphicsPipelines(P.device, P.cache, 1, &pi, NULL, &pipe) != VK_SUCCESS) pipe = VK_NULL_HANDLE;
+    VkPipelineCreationFeedbackCreateInfo fci;
+    VkPipelineCreationFeedback fb;
+    pi.pNext = cache_feedback(&fci, &fb, pi.pNext);
+    uint64_t cid = cache_id_lib(kind, key);
+    VkPipelineCache pc = cache_for(cid);
+    if (vkCreateGraphicsPipelines(P.device, pc, 1, &pi, NULL, &pipe) != VK_SUCCESS) pipe = VK_NULL_HANDLE;
+    else cache_built(cid, pc, &fb);
 out:
     if (m) vkDestroyShaderModule(P.device, m, NULL);
     free(patched);
