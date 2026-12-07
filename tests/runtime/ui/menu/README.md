@@ -6,4 +6,5 @@ Tests of [`runtime/ui/menu/`](../../../../runtime/ui/menu/), mirrored from the s
 
 | File | What it checks |
 |---|---|
+| `test_menu.py` | The performance overlay's counter and the overlay's Vulkan error log in runtime/ui/menu/menu.cpp, cut from the real source and built as C++ without ImGui or Vulkan: |
 | `test_settings_tabs.py` | The game language row and the presentation note of the settings menu (runtime/ui/menu/settings_tabs.cpp), cut from the real source with ui_text_lang (runtime/gfx/nvn/host/ui_text.c) and built as C++ without ImGui: the row's values are what reaches MKW_LANG and the game. |
