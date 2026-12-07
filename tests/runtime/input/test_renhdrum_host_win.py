@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-TESTS = ROOT / "tests/runtime"
+TESTS = Path(__file__).resolve().parent
 INPUT = ROOT / "runtime/input"
 RIGHT_VERSION = "0x000500"  # RENHDRUM_VERSION of runtime/input/renhdrum.h: 0.5.0
 
