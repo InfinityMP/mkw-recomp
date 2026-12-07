@@ -8,3 +8,4 @@ Tests of [`runtime/plugin/`](../../../runtime/plugin/), mirrored from the source
 |---|---|
 | `test_mod_settings.c` | The program `test_mod_settings.py` builds |
 | `test_mod_settings.py` | A mod's settings per player (runtime/plugin/mod_settings.c), the store behind the plugin API's setting_get / setting_set and the options page's widgets: built alone with test_mod_settings.c, which stubs the platform layer's file and lock calls on stdio. |
+| `test_plugin.py` | The plugin API's pad filter, frame capture and registrations of runtime/plugin/plugin.c, cut from the real source with the plugin API header (mkw_plugin.h) and the platform's atomics stubbed: |
