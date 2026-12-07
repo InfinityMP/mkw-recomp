@@ -16,34 +16,15 @@ warning under -Wall -Wextra.
 Usage: uv run pytest tests/runtime/ui/pages/test_pages_misc.py
 """
 
-import os
-import re
-import shlex
-import shutil
-import struct
-import subprocess
-import zlib
 from pathlib import Path
 
 import pytest
 
-from ui_sources import src, tree  # noqa: E402
+import uibuild
+from ui_sources import src, tree
 
-# Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
-# (STL1000 on MSVC 14.52) and the CRT deprecates fopen, strcpy and getenv, warnings the build must not have (as
-# tests/sm86/translate/glsl/test_thread_warp32.py and tests/runtime/sdk/fs/test_nup.py).
-WINDOWS = (
-    ["-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", "-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE"]
-    if os.name == "nt"
-    else []
-)
-
-ROOT = Path(__file__).resolve().parents[4]
-GOLDEN = ROOT / "tests/runtime/ui/pages/golden"
-HARNESS = ROOT / "tests/_lib/ui"
-IMGUI = ROOT / "runtime/third_party/imgui"
-KIT = ROOT / "runtime/ui/kit"
-PAGES = ROOT / "runtime/ui/pages"
+PAGES = uibuild.ROOT / "runtime/ui/pages"
+GOLDEN = uibuild.ROOT / "tests/runtime/ui/pages/golden"
 VIEWS = [
     "setup_view.cpp",
     "update_view.cpp",
@@ -54,99 +35,24 @@ VIEWS = [
     "tools_view.cpp",
     "pages_titles.cpp",
 ]
-POT = ROOT / "i18n/ui/mkw.pot"
-
-
-def find_cxx() -> list[str] | None:
-    """The C++ compiler command: $CXX, clang++, g++, then zig c++."""
-    if os.environ.get("CXX"):
-        return shlex.split(os.environ["CXX"], posix=os.name != "nt")
-    for name in ("clang++", "g++"):
-        if shutil.which(name):
-            return [name]
-    zig = os.environ.get("MKW_ZIG") or shutil.which("zig")
-    return [zig, "c++"] if zig else None
-
-
-def recompress(png: Path) -> None:
-    """Rewrite a PNG with its pixel data deflated (the harness stores it raw); the pixels do not change."""
-    data = png.read_bytes()
-    assert data[:8] == b"\x89PNG\r\n\x1a\n", png
-    at, chunks, idat = 8, [], b""
-    while at < len(data):
-        (size,) = struct.unpack(">I", data[at : at + 4])
-        kind, body = data[at + 4 : at + 8], data[at + 8 : at + 8 + size]
-        at += 12 + size
-        if kind == b"IDAT":
-            idat += body
-        else:
-            chunks.append((kind, body))
-    packed = zlib.compress(zlib.decompress(idat), 9)
-    out = data[:8]
-    for kind, body in chunks:
-        if kind == b"IEND":
-            out += struct.pack(">I", len(packed)) + b"IDAT" + packed + struct.pack(">I", zlib.crc32(b"IDAT" + packed))
-        out += struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-    if len(out) < len(data):
-        png.write_bytes(out)
-
-
-def stub_text() -> str:
-    """menu_text as a switch over mkw.pot's English: each entry's msgctxt is its UiTextId, its msgid a C string."""
-    cases = []
-    for block in re.split(r"\n\s*\n", POT.read_text(encoding="utf-8").replace("\r\n", "\n").strip()):
-        ctx = re.search(r'^msgctxt "(\w+)"', block, re.M)
-        msgid = re.search(r"^msgid (.*?)^msgstr", block, re.M | re.S)
-        if ctx and msgid and ctx[1].startswith("UI_"):
-            cases.append(f"    case {ctx[1]}: return {msgid[1].strip()};")
-    body = "\n".join(cases)
-    return f'extern "C" {{\n#include "ui_text.h"\n}}\nextern "C" const char *menu_text(UiTextId id) {{\n  switch (id) {{\n{body}\n  default: return "";\n  }}\n}}\n'
 
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cxx = find_cxx()
+    cxx = uibuild.find_cxx()
     if not cxx:
         pytest.skip("no C++ compiler (set CXX, or install clang++ or zig)")
     work = tmp_path_factory.mktemp("ui_pages_misc")
-    out = work / ("t_pages_misc.exe" if os.name == "nt" else "t_pages_misc")
-    stub = work / "stub_text.cpp"
-    stub.write_text(stub_text(), encoding="utf-8")
-    srcs = [IMGUI / f for f in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
-    srcs += [HARNESS / "raster.cpp", HARNESS / "golden.cpp", *sorted(KIT.rglob("*.cpp"))]
-    srcs += [src(PAGES, v) for v in VIEWS] + [stub, ROOT / "tests/runtime/ui/pages/test_pages_misc.cpp"]
-    env = dict(os.environ)
-    if cxx[-1] == "c++":  # zig: keep its cache out of the user's profile and the repo
-        env.setdefault("ZIG_GLOBAL_CACHE_DIR", str(work / "zig-global"))
-        env.setdefault("ZIG_LOCAL_CACHE_DIR", str(work / "zig-local"))
-    incs = [
-        IMGUI,
-        HARNESS,
-        *tree(KIT),
-        *tree(PAGES),
-        ROOT / "runtime",
-        ROOT / "runtime/third_party/stb",
-        ROOT / "runtime/gfx/nvn/host",
-        ROOT / "runtime/core/base",
-    ]
-    # -ffp-contract=off: no fused multiply-add, so the same bytes on every compiler and CPU.
-    cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-Wall", "-Wextra", *WINDOWS, *[f"-I{i}" for i in incs], *map(str, srcs), "-o", str(out)]  # fmt: skip
-    r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=1200)
-    assert r.returncode == 0, r.stdout + r.stderr
+    base, log = uibuild.base(cxx)
+    rt = uibuild.ROOT / "runtime"
+    incs = [*uibuild.kit_includes(), *tree(PAGES), rt, rt / "gfx/nvn/host", rt / "core/base"]
+    srcs = [*(src(PAGES, v) for v in VIEWS), uibuild.menu_text_stub(), Path(__file__).with_name("test_pages_misc.cpp")]
+    mine, log2 = uibuild.compile_all(cxx, uibuild.CXXFLAGS, srcs, incs)
     # Our own files build warning-free (ImGui's and the kit's own warnings are not these pages' to chase).
-    mine = (str(PAGES), "test_pages_misc.cpp")
-    ours = [ln for ln in r.stderr.splitlines() if "warning:" in ln and any(m in ln for m in mine)]
+    ours = uibuild.our_warnings(log + log2, (str(PAGES), "test_pages_misc.cpp"))
     assert not ours, "\n".join(ours)
-    return out
+    return uibuild.link(cxx, base + mine, work / "test_pages_misc")
 
 
 def test_pages_misc(exe: Path) -> None:
-    out_dir = exe.parent / "out"
-    out_dir.mkdir(exist_ok=True)
-    r = subprocess.run([str(exe), str(GOLDEN), str(out_dir)], capture_output=True, text=True, timeout=600)
-    assert r.returncode == 0, f"{r.stdout}{r.stderr}\n(diff images in {out_dir})"
-    assert "ok checks" in r.stdout
-    assert r.stdout.strip().endswith("ok")
-    if os.environ.get("UPDATE_GOLDEN", "") not in ("", "0"):
-        for png in GOLDEN.glob("pages_misc_*.png"):
-            recompress(png)
+    uibuild.run_golden(exe, GOLDEN, ("pages_misc_*.png",))

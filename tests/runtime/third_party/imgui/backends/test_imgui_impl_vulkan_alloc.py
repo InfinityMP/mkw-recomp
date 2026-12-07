@@ -6,14 +6,12 @@ Usage: uv run pytest tests/runtime/third_party/imgui/backends/test_imgui_impl_vu
 """
 
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[5]
-IMGUI = ROOT / "runtime/third_party/imgui"
+import uibuild
 
 
 def vulkan_include() -> Path | None:
@@ -24,16 +22,15 @@ def vulkan_include() -> Path | None:
 
 
 def test_failed_allocation_skips_the_frame(tmp_path: Path) -> None:
-    cxx = os.environ.get("CXX") or shutil.which("clang++") or shutil.which("g++")
+    cxx = uibuild.find_cxx()
     inc = vulkan_include()
     if not cxx or not inc:
         pytest.skip("needs a C++ compiler and the Vulkan headers")
-    out = tmp_path / ("t_imgui_vk_alloc.exe" if os.name == "nt" else "t_imgui_vk_alloc")
-    srcs = [IMGUI / f for f in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
-    srcs += [IMGUI / "backends/imgui_impl_vulkan.cpp", Path(__file__).with_name("test_imgui_impl_vulkan_alloc.cpp")]
-    cmd = [cxx, "-std=c++17", "-O1", "-DIMGUI_IMPL_VULKAN_NO_PROTOTYPES", "-I", str(IMGUI), "-I", str(inc),
-           *map(str, srcs), "-o", str(out)]  # fmt: skip
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
-    assert r.returncode == 0, r.stdout + r.stderr
+    # ImGui's core from the harness's objects (the same files and flags); the back end and the fake Vulkan here
+    base, _ = uibuild.compile_all(cxx, uibuild.CXXFLAGS, uibuild.harness()[:4], uibuild.kit_includes())
+    srcs = [uibuild.IMGUI / "backends/imgui_impl_vulkan.cpp", Path(__file__).with_name("test_imgui_impl_vulkan_alloc.cpp")]
+    mine, _ = uibuild.compile_all(cxx, [*uibuild.CXXFLAGS, "-DIMGUI_IMPL_VULKAN_NO_PROTOTYPES"], srcs,
+                                  [uibuild.IMGUI, inc])  # fmt: skip
+    out = uibuild.link(cxx, base + mine, tmp_path / "test_imgui_impl_vulkan_alloc")
     run = subprocess.run([out], capture_output=True, text=True, timeout=60)
     assert run.returncode == 0 and "PASS" in run.stdout, run.stdout + run.stderr

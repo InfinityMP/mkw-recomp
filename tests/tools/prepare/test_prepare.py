@@ -526,8 +526,10 @@ def test_link_response_preserves_paths(tmp_path: Path, driver: str, name: str) -
     lib = folder / ("stub.dll" if windows else "stub.so")
     args = ([linker, "/dll", "/noentry", "/export:response_file_probe", f"/out:{lib}", f"@{rsp}"] if windows
             else [linker, *(["cc"] if driver == "zig" else []), "-shared", "-o", str(lib), f"@{rsp}"])
-    # Reuse Zig's compiler runtime across cases; the response file and object paths remain different each time.
-    env = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(tmp_path.parent / "setup-link-zig-cache"),
+    # Zig's compiler runtime is built once and kept in build/test-cache (zig locks its cache, so the workers share
+    # it): a cache per worker's temporary folder built it again each time, ~28 s per case (07/12/2026); the response
+    # file and object paths remain different each time.
+    env = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(ROOT / "build/test-cache/zig-global"),
                ZIG_LOCAL_CACHE_DIR=str(tmp_path / "zig-local-cache"))
     p = subprocess.run(args, env=env, capture_output=True, text=True, timeout=120)
     assert p.returncode == 0, p.stderr

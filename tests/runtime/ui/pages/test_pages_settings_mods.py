@@ -16,118 +16,34 @@ every picture at 1920 x 1080 there, to look at.
 Usage: uv run pytest tests/runtime/ui/pages/test_pages_settings_mods.py
 """
 
-import os
-import shlex
-import shutil
-import struct
-import subprocess
-import zlib
 from pathlib import Path
 
 import pytest
 
-from ui_sources import src, tree  # noqa: E402
+import uibuild
+from ui_sources import src, tree
 
-# Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
-# (STL1000 on MSVC 14.52) and the CRT deprecates fopen, strcpy and getenv, warnings the build must not have (as
-# tests/sm86/translate/glsl/test_thread_warp32.py and tests/runtime/sdk/fs/test_nup.py).
-WINDOWS = (
-    ["-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", "-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE"]
-    if os.name == "nt"
-    else []
-)
-
-ROOT = Path(__file__).resolve().parents[4]
-GOLDEN = ROOT / "tests/runtime/ui/pages/golden"
-HARNESS = ROOT / "tests/_lib/ui"
-IMGUI = ROOT / "runtime/third_party/imgui"
-KIT = ROOT / "runtime/ui/kit"
-PAGES = ROOT / "runtime/ui/pages"
+PAGES = uibuild.ROOT / "runtime/ui/pages"
+GOLDEN = uibuild.ROOT / "tests/runtime/ui/pages/golden"
 VIEWS = ["settings_rows.cpp", "settings_view.cpp", "mods_view.cpp", "mods_meta.cpp", "explorer.cpp"]
-GOLDENS = ("pages_settings*.png", "pages_mods*.png")
-
-
-def find_cxx() -> list[str] | None:
-    """The C++ compiler command: $CXX, clang++, g++, then zig c++."""
-    if os.environ.get("CXX"):
-        return shlex.split(os.environ["CXX"], posix=os.name != "nt")
-    for name in ("clang++", "g++"):
-        if shutil.which(name):
-            return [name]
-    zig = os.environ.get("MKW_ZIG") or shutil.which("zig")
-    return [zig, "c++"] if zig else None
-
-
-def recompress(png: Path) -> None:
-    """Rewrite a PNG with its pixel data deflated (the harness stores it raw); the pixels do not change."""
-    data = png.read_bytes()
-    assert data[:8] == b"\x89PNG\r\n\x1a\n", png
-    at, chunks, idat = 8, [], b""
-    while at < len(data):
-        (size,) = struct.unpack(">I", data[at : at + 4])
-        kind, body = data[at + 4 : at + 8], data[at + 8 : at + 8 + size]
-        at += 12 + size
-        if kind == b"IDAT":
-            idat += body
-        else:
-            chunks.append((kind, body))
-    packed = zlib.compress(zlib.decompress(idat), 9)
-    out = data[:8]
-    for kind, body in chunks:
-        if kind == b"IEND":
-            out += struct.pack(">I", len(packed)) + b"IDAT" + packed + struct.pack(">I", zlib.crc32(b"IDAT" + packed))
-        out += struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-    if len(out) < len(data):
-        png.write_bytes(out)
 
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cxx = find_cxx()
+    cxx = uibuild.find_cxx()
     if not cxx:
         pytest.skip("no C++ compiler (set CXX, or install clang++ or zig)")
-    work = tmp_path_factory.mktemp("ui_pages_settings_mods")
-    out = work / ("t_ui_pages_settings_mods.exe" if os.name == "nt" else "t_ui_pages_settings_mods")
-    srcs = [IMGUI / f for f in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
-    srcs += [HARNESS / "raster.cpp", HARNESS / "golden.cpp", *sorted(KIT.rglob("*.cpp"))]
-    srcs += [src(PAGES, v) for v in VIEWS] + [ROOT / "tests/runtime/ui/pages/test_pages_settings_mods.cpp"]
-    env = dict(os.environ)
-    if cxx[-1] == "c++":  # zig: keep its cache out of the user's profile and the repo
-        env.setdefault("ZIG_GLOBAL_CACHE_DIR", str(work / "zig-global"))
-        env.setdefault("ZIG_LOCAL_CACHE_DIR", str(work / "zig-local"))
+    work = tmp_path_factory.mktemp("test_pages_settings_mods")
+    base, log = uibuild.base(cxx)
     # runtime/plugin: mkw_plugin.h, the recorder's row (plain C, nothing of the runtime behind it)
-    incs = [IMGUI, HARNESS, *tree(KIT), *tree(PAGES), ROOT / "runtime/plugin", ROOT / "runtime/third_party/stb"]
-    # -ffp-contract=off: no fused multiply-add, so the same bytes on every compiler and CPU.
-    cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-Wall", "-Wextra", *WINDOWS, *[f"-I{i}" for i in incs], *map(str, srcs), "-o", str(out)]  # fmt: skip
-    r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=1200)
-    assert r.returncode == 0, r.stdout + r.stderr
+    incs = [*uibuild.kit_includes(), *tree(PAGES), uibuild.ROOT / "runtime/plugin"]
+    srcs = [*(src(PAGES, v) for v in VIEWS), Path(__file__).with_name("test_pages_settings_mods.cpp")]
+    mine, log2 = uibuild.compile_all(cxx, uibuild.CXXFLAGS, srcs, incs)
     # Our own files build warning-free (ImGui's and the kit's own warnings are not these pages' to chase).
-    mine = (
-        *(str(src(PAGES, v)) for v in VIEWS),
-        "settings_rows.h",
-        "settings_view.h",
-        "mods_view.h",
-        "mods_meta.h",
-        "test_pages_settings_mods.cpp",
-    )
-    ours = [ln for ln in r.stderr.splitlines() if "warning:" in ln and any(m in ln for m in mine)]
+    ours = uibuild.our_warnings(log + log2, (*(str(src(PAGES, v)) for v in VIEWS), "settings_rows.h", "settings_view.h", "mods_view.h", "mods_meta.h", "test_pages_settings_mods.cpp"))
     assert not ours, "\n".join(ours)
-    return out
+    return uibuild.link(cxx, base + mine, work / "test_pages_settings_mods")
 
 
 def test_ui_pages_settings_mods(exe: Path) -> None:
-    out_dir = exe.parent / "out"
-    out_dir.mkdir(exist_ok=True)
-    args = [str(exe), str(GOLDEN), str(out_dir)]
-    full = os.environ.get("MKW_UI_PAGES_FULL")
-    if full:
-        Path(full).mkdir(parents=True, exist_ok=True)
-        args = [str(exe), str(GOLDEN), full, "--full"]
-    r = subprocess.run(args, capture_output=True, text=True, timeout=600)
-    assert r.returncode == 0, f"{r.stdout}{r.stderr}\n(diff images in {full or out_dir})"
-    assert "ok checks" in r.stdout
-    assert r.stdout.strip().endswith("ok")
-    if os.environ.get("UPDATE_GOLDEN", "") not in ("", "0"):
-        for pattern in GOLDENS:
-            for png in GOLDEN.glob(pattern):
-                recompress(png)
+    uibuild.run_golden(exe, GOLDEN, ("pages_settings*.png", "pages_mods*.png"), "MKW_UI_PAGES_FULL")

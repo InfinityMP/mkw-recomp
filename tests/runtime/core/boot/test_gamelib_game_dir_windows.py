@@ -57,7 +57,7 @@ def windows_build(tmp_path_factory: pytest.TempPathFactory) -> WindowsProbe:
         if not wine:
             pytest.skip("Wine is needed to execute the Windows selector on this host")
         runner = [wine]
-        env.update(WINEPREFIX=str(ROOT / "build/selector-wine"), WINEDEBUG="-all", DISPLAY="", WAYLAND_DISPLAY="",
+        env.update(WINEPREFIX=str(ROOT / "build/test-cache/wine"), WINEDEBUG="-all", DISPLAY="", WAYLAND_DISPLAY="",
                    WINEDLLOVERRIDES="mscoree,mshtml=;winemenubuilder.exe=d")
     cc = shutil.which("clang")
     if not cc or not mingw:

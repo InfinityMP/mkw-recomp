@@ -24,7 +24,9 @@ def test_plat_jmp(tmp_path: Path) -> None:
          str(plat / "win32_jmp.c"), "-o", str(exe)],
         check=True,
     )
-    env = {"WINEDEBUG": "-all", "WINEPREFIX": str(tmp_path / "wine"), "PATH": "/usr/bin:/bin"}
+    # one wine prefix kept in build/test-cache: a new one per run spent ~20 of the test's 23 s in wineboot (07/12/2026)
+    env = {"WINEDEBUG": "-all", "WINEPREFIX": str(ROOT / "build/test-cache/wine"), "PATH": "/usr/bin:/bin",
+           "WINEDLLOVERRIDES": "mscoree,mshtml=;winemenubuilder.exe=d"}
     r = subprocess.run(["wine", str(exe)], capture_output=True, text=True, timeout=120, env=env)
     assert r.returncode == 0, r.stdout + r.stderr
     assert r.stdout.strip().endswith("ok")

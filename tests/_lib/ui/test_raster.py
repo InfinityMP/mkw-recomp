@@ -10,65 +10,29 @@ UPDATE_GOLDEN=1 (they are rewritten in place; review the PNGs before committing)
 Usage: uv run pytest tests/_lib/ui/test_raster.py
 """
 
-import os
-import shlex
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
+import uibuild
 
-# Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
-# (STL1000 on MSVC 14.52) and the CRT deprecates fopen, strcpy and getenv, warnings the build must not have (as
-# tests/sm86/translate/glsl/test_thread_warp32.py and tests/runtime/sdk/fs/test_nup.py).
-WINDOWS = (
-    ["-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", "-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE"]
-    if os.name == "nt"
-    else []
-)
-
-ROOT = Path(__file__).resolve().parents[3]
-GOLDEN = ROOT / "tests/_lib/ui/golden"
-KIT_TEST = ROOT / "tests/_lib/ui"
-IMGUI = ROOT / "runtime/third_party/imgui"
-
-
-def find_cxx() -> list[str] | None:
-    """The C++ compiler command: $CXX, clang++, g++, then zig c++."""
-    if os.environ.get("CXX"):
-        return shlex.split(os.environ["CXX"], posix=os.name != "nt")
-    for name in ("clang++", "g++"):
-        if shutil.which(name):
-            return [name]
-    zig = os.environ.get("MKW_ZIG") or shutil.which("zig")
-    return [zig, "c++"] if zig else None
+GOLDEN = Path(__file__).resolve().parent / "golden"
 
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cxx = find_cxx()
+    cxx = uibuild.find_cxx()
     if not cxx:
         pytest.skip("no C++ compiler (set CXX, or install clang++ or zig)")
     work = tmp_path_factory.mktemp("ui_raster")
-    out = work / ("t_ui_raster.exe" if os.name == "nt" else "t_ui_raster")
-    srcs = [IMGUI / f for f in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
-    srcs += [KIT_TEST / "raster.cpp", KIT_TEST / "golden.cpp", ROOT / "tests/_lib/ui/test_raster.cpp"]
-    env = dict(os.environ)
-    if cxx[-1] == "c++":  # zig: keep its cache out of the user's profile and the repo
-        env.setdefault("ZIG_GLOBAL_CACHE_DIR", str(work / "zig-global"))
-        env.setdefault("ZIG_LOCAL_CACHE_DIR", str(work / "zig-local"))
-    # -ffp-contract=off: no fused multiply-add, so the same bytes on every compiler and CPU.
-    cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-Wall", "-Wextra", *WINDOWS, "-I", str(IMGUI),
-           "-I", str(KIT_TEST), "-I", str(ROOT / "runtime/third_party/stb"),
-           *map(str, srcs), "-o", str(out)]  # fmt: skip
-    r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
-    assert r.returncode == 0, r.stdout + r.stderr
+    base, log = uibuild.compile_all(cxx, uibuild.CXXFLAGS, uibuild.harness(), uibuild.kit_includes())
+    mine, log2 = uibuild.compile_all(cxx, uibuild.CXXFLAGS, [uibuild.HARNESS / "test_raster.cpp"],
+                                     uibuild.kit_includes())  # fmt: skip
     # Our own files build warning-free (ImGui's own warnings are not ours to chase).
-    mine = (str(KIT_TEST), "test_raster.cpp")
-    ours = [ln for ln in r.stderr.splitlines() if "warning:" in ln and any(m in ln for m in mine)]
+    ours = uibuild.our_warnings(log + log2, (str(uibuild.HARNESS), "test_raster.cpp"))
     assert not ours, "\n".join(ours)
-    return out
+    return uibuild.link(cxx, base + mine, work / "test_raster")
 
 
 def test_ui_raster(exe: Path) -> None:

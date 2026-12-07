@@ -20,33 +20,15 @@ beside it (clang, gcc, `zig cc`). The overlay's files must build without a warni
 Usage: uv run pytest tests/runtime/ui/overlay/test_overlay_view.py
 """
 
-import os
-import shlex
-import shutil
-import struct
-import subprocess
-import zlib
 from pathlib import Path
 
 import pytest
 
-from ui_sources import src, tree  # noqa: E402
+import uibuild
+from ui_sources import src, tree
 
-# Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
-# (STL1000 on MSVC 14.52) and the CRT deprecates fopen, strcpy and getenv, warnings the build must not have (as
-# tests/sm86/translate/glsl/test_thread_warp32.py and tests/runtime/sdk/fs/test_nup.py).
-WINDOWS = (
-    ["-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", "-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE"]
-    if os.name == "nt"
-    else []
-)
-
-ROOT = Path(__file__).resolve().parents[4]
-RT = ROOT / "runtime"
-GOLDEN = ROOT / "tests/runtime/ui/overlay/golden"
-HARNESS = ROOT / "tests/_lib/ui"
-IMGUI = RT / "third_party/imgui"
-KIT = RT / "ui/kit"
+RT = uibuild.ROOT / "runtime"
+GOLDEN = Path(__file__).resolve().parent / "golden"
 SHELL = RT / "ui/shell"
 PAGES = RT / "ui/pages"
 OVERLAY = RT / "ui/overlay"
@@ -56,94 +38,27 @@ SOURCES = [
     src(SHELL, "shell_modpage.cpp"),
     src(SHELL, "shell_stack.cpp"),
 ]
-INCLUDES = [IMGUI, HARNESS, *tree(KIT), *tree(SHELL), *tree(PAGES), OVERLAY, RT, RT / "third_party/stb", RT / "plugin", RT / "gfx/nvn/host",
+INCLUDES = [*uibuild.kit_includes(), *tree(SHELL), *tree(PAGES), OVERLAY, RT, RT / "plugin", RT / "gfx/nvn/host",
             RT / "core/base", RT / "core/boot", RT / "cpu"]  # fmt: skip
-
-
-def find_compilers() -> tuple[list[str], list[str]] | None:
-    """The C++ and C compiler commands: $CXX / $CC, clang++ / clang, g++ / gcc, then zig c++ / zig cc."""
-    cxx = cc = None
-    if os.environ.get("CXX"):
-        cxx = shlex.split(os.environ["CXX"], posix=os.name != "nt")
-    if os.environ.get("CC"):
-        cc = shlex.split(os.environ["CC"], posix=os.name != "nt")
-    zig = os.environ.get("MKW_ZIG") or shutil.which("zig")
-    for xx, c in (("clang++", "clang"), ("g++", "gcc")):
-        if shutil.which(xx) and shutil.which(c):
-            cxx, cc = cxx or [xx], cc or [c]
-    if zig:
-        cxx, cc = cxx or [zig, "c++"], cc or [zig, "cc"]
-    return (cxx, cc) if cxx and cc else None
-
-
-def recompress(png: Path) -> None:
-    """Rewrite a PNG with its pixel data deflated (the harness stores it raw); the pixels do not change."""
-    data = png.read_bytes()
-    assert data[:8] == b"\x89PNG\r\n\x1a\n", png
-    at, chunks, idat = 8, [], b""
-    while at < len(data):
-        (size,) = struct.unpack(">I", data[at : at + 4])
-        kind, body = data[at + 4 : at + 8], data[at + 8 : at + 8 + size]
-        at += 12 + size
-        if kind == b"IDAT":
-            idat += body
-        else:
-            chunks.append((kind, body))
-    packed = zlib.compress(zlib.decompress(idat), 9)
-    out = data[:8]
-    for kind, body in chunks:
-        if kind == b"IEND":
-            out += struct.pack(">I", len(packed)) + b"IDAT" + packed + struct.pack(">I", zlib.crc32(b"IDAT" + packed))
-        out += struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-    if len(out) < len(data):
-        png.write_bytes(out)
 
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    found = find_compilers()
-    if not found:
+    cxx, cc = uibuild.find_cxx(), uibuild.find_cc()
+    if not cxx or not cc:
         pytest.skip("no C and C++ compiler (set CC and CXX, or install clang or zig)")
-    cxx, cc = found
     work = tmp_path_factory.mktemp("ui_overlay")
-    out = work / ("t_ui_overlay.exe" if os.name == "nt" else "t_ui_overlay")
-    env = dict(os.environ)
-    if "zig" in Path(cxx[0]).name.lower() or "zig" in Path(cc[0]).name.lower():  # keep its cache out of the profile
-        env.setdefault("ZIG_GLOBAL_CACHE_DIR", str(work / "zig-global"))
-        env.setdefault("ZIG_LOCAL_CACHE_DIR", str(work / "zig-local"))
-    incs = [f"-I{i}" for i in INCLUDES]
-    # the registry is C (compound literals, designated initialisers): its own object, with the C compiler
-    registry, log = [], ""
-    for name in ("registry", "registry_tex"):  # with whose each mod's texture is
-        registry.append(work / f"{name}.o")
-        cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs, "-c",
-               str(src(SHELL, f"{name}.c")), "-o", str(registry[-1])]  # fmt: skip
-        r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
-        assert r.returncode == 0, r.stdout + r.stderr
-        log += r.stderr
-    srcs = [IMGUI / f for f in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
-    srcs += [HARNESS / "raster.cpp", HARNESS / "golden.cpp", *sorted(KIT.rglob("*.cpp")), *SOURCES]
-    srcs += [ROOT / "tests/runtime/ui/overlay/test_overlay_view.cpp"]
-    # -ffp-contract=off: no fused multiply-add, so the same bytes on every compiler and CPU.
-    cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs,
-           *map(str, srcs), *map(str, registry), "-o", str(out)]  # fmt: skip
-    r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=1200)
-    assert r.returncode == 0, r.stdout + r.stderr
-    log += r.stderr
+    base, log = uibuild.base(cxx)
+    # the registry is C (compound literals, designated initialisers), with whose each mod's texture is
+    c_objs, log2 = uibuild.compile_all(cc, uibuild.CFLAGS, [src(SHELL, "registry.c"), src(SHELL, "registry_tex.c")],
+                                       INCLUDES)  # fmt: skip
+    srcs = [*SOURCES, Path(__file__).with_name("test_overlay_view.cpp")]
+    mine, log3 = uibuild.compile_all(cxx, [*uibuild.CXXFLAGS, "-D_GNU_SOURCE"], srcs, INCLUDES)
     # Our own files build warning-free (ImGui's and the kit's own warnings are not the overlay's to chase).
-    mine = (str(OVERLAY), "test_overlay_view.cpp")
-    ours = [ln for ln in log.splitlines() if "warning:" in ln and any(m in ln for m in mine)]
+    ours = uibuild.our_warnings(log + log2 + log3, (str(OVERLAY), "test_overlay_view.cpp"))
     assert not ours, "\n".join(ours)
-    return out
+    return uibuild.link(cxx, base + c_objs + mine, work / "test_overlay_view")
 
 
 def test_ui_overlay(exe: Path) -> None:
-    out_dir = exe.parent / "out"
-    out_dir.mkdir(exist_ok=True)
-    r = subprocess.run([str(exe), str(GOLDEN), str(out_dir)], capture_output=True, text=True, timeout=600)
-    assert r.returncode == 0, f"{r.stdout}{r.stderr}\n(diff images in {out_dir})"
-    assert "ok checks" in r.stdout
-    assert r.stdout.strip().endswith("ok")
-    if os.environ.get("UPDATE_GOLDEN", "") not in ("", "0"):
-        for png in GOLDEN.glob("overlay_*.png"):
-            recompress(png)
+    uibuild.run_golden(exe, GOLDEN, ("overlay_*.png",))
