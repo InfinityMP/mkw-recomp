@@ -8,4 +8,5 @@ Tests of [`recomp/`](../../recomp/), mirrored from the source tree ([tests/READM
 |---|---|
 | `test_gen.py` | The recompiler's driver recomp/gen.py on hand-assembled code and scripted files: |
 | `test_patches_mods.py` | Code patches shipped by mods (recomp/patches.py load_mods): a mod.json's spans and sites merged into the table. |
+| `test_regs.py` | recomp/regs.py, the function-local registers of the generated C (plan, Plan.resolve, Plan.decl), over model functions: |
 | `test_versions.py` | recomp/versions.py's check that a RomFS belongs to the executable's version (romfs_products, romfs_mismatch): 1.0.0's main with 1.8.0's RomFS passed the file count and crashed reading a Gyml parameter while warming up (e731b43e, #315). |
