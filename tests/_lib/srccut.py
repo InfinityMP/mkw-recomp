@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def compiler() -> str:
-    """The C compiler at hand; the test is skipped without one."""
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
+    """The C compiler at hand ($SRCCUT_CC first); the test is skipped without one."""
+    cc = os.environ.get("SRCCUT_CC") or shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
     if not cc:
         pytest.skip("no C compiler")
     return cc
@@ -103,6 +103,8 @@ def build(
     (tmp / "main.c").write_text(harness, encoding="utf-8")
     exe = tmp / f"{name}.exe"
     # Windows CI: the UCRT deprecates getenv, fopen, sscanf... and the POSIX names (strdup), an error under -Werror
+    if os.environ.get("SRCCUT_CC"):  # another compiler's run checks behaviour; its own warnings are not the test's
+        flags = tuple(f for f in flags if f != "-Werror")
     cmd = [cc or compiler(), *flags, "-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE", str(tmp / "main.c")]
     cmd += ["-I", str(tmp), "-o", str(exe)]
     cmd += [] if os.name == "nt" else ["-lm"]

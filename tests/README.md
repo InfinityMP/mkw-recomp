@@ -20,7 +20,9 @@ the files a commit changes, by the pre-commit hook. The back end's regression te
 
 Only pytest runs tests: a C or C++ test is a `test_*.py` that builds and runs its program. A test of runtime code cuts
 the function out of its real source with `srccut.py` and says which file it checks (`SOURCE = ROOT / "runtime/..."`),
-so a fix is tested as written. A `fix` or `feat` commit that changes code without a test says why in a
+so a fix is tested as written. The pre-commit hook builds the cut-out tests of a commit a second time with gcc
+(`SRCCUT_CC`), which evaluates a call's arguments right to left as the Windows CI does: a harness printing a value
+beside the call that changes it (`printf("%d %d", f(), n)`) fails there, so each call goes before its `printf`. A `fix` or `feat` commit that changes code without a test says why in a
 `No-test: <reason>` line (`tools/tests/notest.py`, in the commit-msg hook and the CI).
 
 The tests of some files (their mirror and the tests that cite them): `uv run tools/tests/affected.py FILE...`. The

@@ -103,19 +103,23 @@ int main(int argc, char **argv) {
     if (!strcmp(s, "build")) {   // a missing library, built once, then found; argv[2]: fail
         fail_build = argc > 2;
         printf("got %lu\n", (unsigned long)lib_get(LIB_FS, &st, &k, &l, &key, 4, 1, &miss));
-        printf("again %lu built %d failed %d\n", (unsigned long)lib_get(LIB_FS, &st, &k, &l, &key, 4, 1, &miss), P.g.lib_n[LIB_FS],
-               P.g.lib_fail);
+        // each call before its printf: MSVC's ABI evaluates the arguments right to left
+        VkPipeline again = lib_get(LIB_FS, &st, &k, &l, &key, 4, 1, &miss);
+        printf("again %lu built %d failed %d\n", (unsigned long)again, P.g.lib_n[LIB_FS], P.g.lib_fail);
     }
     if (!strcmp(s, "lookup")) {   // build 0: a missing one and a building one miss
-        printf("got %lu miss %d\n", (unsigned long)lib_get(LIB_VI, &st, &k, &l, &key, 4, 0, &miss), miss);
+        VkPipeline got = lib_get(LIB_VI, &st, &k, &l, &key, 4, 0, &miss);
+        printf("got %lu miss %d\n", (unsigned long)got, miss);
         Lib *b = lib_new(7, &key, 4);
         queue(b, LIB_VI);
         miss = 0;
-        printf("got %lu miss %d\n", (unsigned long)lib_get(LIB_VI, &st, &k, &l, &key, 4, 0, &miss), miss);
+        got = lib_get(LIB_VI, &st, &k, &l, &key, 4, 0, &miss);
+        printf("got %lu miss %d\n", (unsigned long)got, miss);
     }
     if (!strcmp(s, "no-layout")) {   // the fragment half layout is missing: no build
         Layout none = {{1, 0}};
-        printf("got %lu miss %d\n", (unsigned long)lib_get(LIB_FS, &st, &k, &none, &key, 4, 1, &miss), miss);
+        VkPipeline got = lib_get(LIB_FS, &st, &k, &none, &key, 4, 1, &miss);
+        printf("got %lu miss %d\n", (unsigned long)got, miss);
     }
     if (!strcmp(s, "steal")) {   // three queued; argv[2] which one this thread needs
         uint32_t keys[3] = {1, 2, 3};

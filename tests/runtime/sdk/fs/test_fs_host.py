@@ -319,7 +319,8 @@ int main(int argc, char **argv) {
         plat_fs_mkdir("/p/save-backup");
         save_dirty = 1;
         if (!strcmp(w, "held")) nodes[find("/p/save/u/b")].busy = -1;
-        printf("result %u newest %s\n", save_commit_locked(), newest_save());
+        uint32_t r = save_commit_locked();   // before the printf: MSVC's ABI evaluates its arguments right to left
+        printf("result %u newest %s\n", r, newest_save());
         if (!strcmp(w, "held")) {   // the next start, nothing held any more
             nodes[find("/p/save/u/b")].busy = 0;
             save_recover();

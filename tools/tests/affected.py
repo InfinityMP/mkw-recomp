@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import os
+import shutil
 import subprocess
 import sys
 
@@ -79,7 +81,20 @@ def main() -> int:
     if not tests:
         return 0
     print(f"tests of the changed files: {len(tests)}", file=sys.stderr)
-    return subprocess.run(["uv", "run", "--quiet", "pytest", "-q", *tests], cwd=ROOT).returncode
+    r = subprocess.run(["uv", "run", "--quiet", "pytest", "-q", *tests], cwd=ROOT).returncode
+    return r or gcc_pass(tests)
+
+
+def gcc_pass(tests: list[str]) -> int:
+    """The cut-out tests again built by gcc, which evaluates a call's arguments right to left as MSVC's ABI does (clang
+    left to right): a harness that prints a value beside the call that changes it passes here and fails in the Windows
+    CI (3 times on 07/12/2026). Skipped on Windows and without gcc."""
+    cut = [t for t in tests if "import srccut" in (ROOT / t).read_text(encoding="utf-8")]
+    if os.name == "nt" or not cut or not shutil.which("gcc"):
+        return 0
+    print(f"the same {len(cut)} cut-out tests built by gcc (arguments evaluated right to left)", file=sys.stderr)
+    env = dict(os.environ, SRCCUT_CC="gcc")
+    return subprocess.run(["uv", "run", "--quiet", "pytest", "-q", *cut], cwd=ROOT, env=env).returncode
 
 
 if __name__ == "__main__":
