@@ -68,6 +68,15 @@ struct State {
 };
 State S;
 
+// The fetch ahead of the page's previews (PreviewPrefetch), under S.lock.
+struct Ahead {
+    std::vector<std::string> last;    // the list last asked for: the same one again asks nothing
+    std::vector<std::string> pending; // the list the thread fetches next
+    std::string exe_dir;
+    bool running = false;
+};
+Ahead A;
+
 SDL_Mutex *Lock() {
     if (!S.lock) S.lock = SDL_CreateMutex();
     return S.lock;
@@ -172,6 +181,26 @@ int SDLCALL Worker(void *) {
     }
 }
 
+// The fetch ahead's thread: the newest list asked for, until none waits. The files land in gamebanana.py's cache; a
+// hovered card's own `audio URL` then answers from it, or waits for the file this run is downloading.
+int SDLCALL AheadWorker(void *) {
+    for (;;) {
+        std::vector<std::string> args{"audio"};
+        std::string exe_dir;
+        {
+            Guard g;
+            if (A.pending.empty()) {
+                A.running = false;
+                return 0;
+            }
+            args.insert(args.end(), A.pending.begin(), A.pending.end());
+            A.pending.clear();
+            exe_dir = A.exe_dir;
+        }
+        RunScript(exe_dir.c_str(), args, [](const std::string &) {});
+    }
+}
+
 // SDL's audio thread: the next samples, while the page is there.
 void SDLCALL Feed(void *, SDL_AudioStream *stream, int additional, int) {
     // the heartbeat before the clock: the UI thread may store a newer one between the two reads, which is no page gone
@@ -263,6 +292,17 @@ void PreviewStop() {
     S.want.clear(), S.gen++;
     S.decoded = S.failed = false;
     S.next = Clip();
+}
+
+void PreviewPrefetch(const char *exe_dir, const std::vector<std::string> &urls) {
+    Guard g;
+    if (urls.empty() || urls == A.last) return;
+    A.last = urls, A.pending = urls, A.exe_dir = exe_dir;
+    if (A.running) return;
+    A.running = true;
+    SDL_Thread *t = SDL_CreateThread(AheadWorker, "get-mods-audio-ahead", nullptr);
+    if (t) SDL_DetachThread(t);
+    else A.running = false, A.last.clear();
 }
 
 GbPreview PreviewOf(const std::string &url) { return !url.empty() && url == S.url ? S.state : GbPreview::Idle; }

@@ -21,6 +21,10 @@ import srccut
 ROOT = Path(__file__).resolve().parents[5]
 SOURCE = ROOT / "runtime/ui/pages/get_mods/get_mods_audio.cpp"
 
+# The cut holds the preview's state (std::string, std::vector, std::atomic): the Windows CI's clang is older than the
+# MSVC STL accepts (STL1000), so these run on Linux only (clang, and gcc in the pre-commit's second pass).
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="the MSVC STL refuses the Windows CI's clang (STL1000)")
+
 HARNESS = r"""
 #include <algorithm>
 #include <atomic>
@@ -79,7 +83,7 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> str:
         + "}\n"
     }
     flags = ("-x", "c++", "-std=c++17", "-Wall", "-Werror", "-Wno-unused-function", "-Wno-unused-const-variable")
-    flags += () if os.name == "nt" else ("-lstdc++",)  # the cut State holds a std::string and a std::vector
+    flags += ("-lstdc++",)  # the cut State holds a std::string and a std::vector
     exe = srccut.build(tmp_path_factory.mktemp("get_mods_audio"), HARNESS, cuts, flags=flags)
     r = srccut.run(exe)
     assert r.returncode == 0, r.stderr

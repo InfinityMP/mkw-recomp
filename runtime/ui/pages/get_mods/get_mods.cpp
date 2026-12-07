@@ -50,6 +50,7 @@ class RuntimeGetMods final : public GetModsSource {
     void Poll() override {
         gb::PicturesTick(shell_exe_dir());
         gb::PreviewTick();
+        PrefetchPreviews();
         PollInstall();
     }
 
@@ -133,6 +134,16 @@ class RuntimeGetMods final : public GetModsSource {
     void Hints(const std::vector<kit::Hint> &hints) override { shell_hints(hints); }
 
   private:
+    // The sounds' previews of the page shown, fetched ahead (get_mods_audio.cpp asks nothing for the same list again).
+    void PrefetchPreviews() {
+        const GbListing l = gb::Listing();
+        if (l.state != GbListing::Ready) return;
+        std::vector<std::string> urls;
+        for (const GbCard &c : l.cards)
+            if (!c.audio.empty()) urls.push_back(c.audio);
+        gb::PreviewPrefetch(shell_exe_dir(), urls);
+    }
+
     // The download's end hands the file to the import; the import's end is the install's.
     void PollInstall() {
         if (stage_ == GbInstall::Downloading) {

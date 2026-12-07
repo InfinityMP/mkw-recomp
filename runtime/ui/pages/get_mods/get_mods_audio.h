@@ -6,6 +6,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "get_mods_parse.h"
 
@@ -16,6 +17,10 @@ namespace gb {
 void PreviewPlay(const char *exe_dir, const std::string &url);
 void PreviewPause(bool pause);
 void PreviewStop();
+// The previews of the sounds on the page shown, fetched ahead into gamebanana.py's cache (`audio URL...`) so a card
+// plays as soon as it is hovered instead of after GameBanana's file server answers (0.4-10 s seen). One process at a
+// time on a thread of its own; the same list again asks nothing, a newer one waits for the run under way.
+void PreviewPrefetch(const char *exe_dir, const std::vector<std::string> &urls);
 // What url's preview does (Idle when another url is the current one).
 GbPreview PreviewOf(const std::string &url);
 // Every frame the page is on screen: starts the output once the samples are decoded, follows the player's volume and

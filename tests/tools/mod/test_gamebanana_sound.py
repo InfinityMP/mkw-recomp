@@ -1,20 +1,26 @@
 """GameBanana's Sounds: music and voices with an audio preview instead of pictures, which the Get Mods page lists with
 the mods (--kind all). The list, search, info and download ask GameBanana's Sound model (--kind sound), a sound's row
 and page carry its preview, --kind all pools both sections in the order asked and pages them as one, a mod's lines
-stay as they were, and `audio` fetches a preview only from GameBanana's preview folder, once.
+stay as they were, and `audio` fetches a preview only from GameBanana's preview folder, once. A page's previews are
+fetched ahead in one run; a fetch of a file another one is downloading waits for it instead of a second download, a
+lock left by a fetch that died is taken over, and the folder is kept under its size, the previews heard longest ago
+going first.
 
-Run the CLI entry point with synthetic responses and no network: uv run pytest tests/launcher/test_gamebanana_sound.py
+Run the CLI entry point with synthetic responses and no network: uv run pytest tests/tools/mod/test_gamebanana_sound.py
 """
 
 import io
 import json
+import os
 import sys
+import threading
+import time
 import urllib.parse
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/mod"))
 import gamebanana  # noqa: E402
 
@@ -263,3 +269,82 @@ def test_audio_over_the_limit_is_dropped(
     monkeypatch.setattr(gamebanana.urllib.request, "urlopen", lambda *_, **__: Answer(b"12345"))
     assert gamebanana.main() == 1
     assert capsys.readouterr().out.startswith("error\tnet\t") and not list((tmp_path / "audio").iterdir())
+
+
+def preview_server(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """urlopen answering every preview with 10 bytes; the URLs asked."""
+    asked: list[str] = []
+
+    def urlopen(req, **_):
+        asked.append(req.full_url)
+        answer = io.BytesIO(b"0123456789")
+        answer.geturl = lambda: req.full_url  # type: ignore[attr-defined]
+        return answer
+
+    monkeypatch.setattr(gamebanana.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(gamebanana, "throttle", lambda cache: None)
+    return asked
+
+
+def sound(name: str) -> str:
+    return f"https://files.gamebanana.com/preview/sounds/{name}.mp3"
+
+
+def test_a_pages_previews_are_fetched_ahead_in_one_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked = preview_server(monkeypatch)
+    urls = [sound("a"), sound("b"), sound("c")]
+    monkeypatch.setattr(sys, "argv", ["gamebanana.py", "--cache", str(tmp_path), "audio", *urls])
+    assert gamebanana.main() == 0
+    assert asked == urls
+    assert [line.split("\t")[1] for line in capsys.readouterr().out.splitlines()] == urls
+    monkeypatch.setattr(sys, "argv", ["gamebanana.py", "--cache", str(tmp_path), "audio", sound("b")])
+    assert gamebanana.main() == 0 and asked == urls  # the hovered card's ask, from the cache
+
+
+def test_a_fetch_of_a_file_being_downloaded_waits_for_it(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    asked = preview_server(monkeypatch)
+    url = sound("busy")
+    out = tmp_path / "audio"
+    out.mkdir()
+    name = gamebanana.hashlib.sha256(url.encode()).hexdigest()[:24] + ".mp3"
+    lock = out / (name + ".lock")
+    lock.touch()  # the other fetch, under way
+
+    def other_fetch_ends() -> None:
+        time.sleep(0.3)
+        (out / name).write_bytes(b"theirs")
+        lock.unlink()
+
+    threading.Thread(target=other_fetch_ends).start()
+    path = gamebanana.fetch_audio(tmp_path, url)
+    assert path == out / name and path.read_bytes() == b"theirs" and asked == []
+
+
+def test_a_lock_left_by_a_fetch_that_died_is_taken_over(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    asked = preview_server(monkeypatch)
+    url = sound("orphan")
+    out = tmp_path / "audio"
+    out.mkdir()
+    lock = out / (gamebanana.hashlib.sha256(url.encode()).hexdigest()[:24] + ".mp3.lock")
+    lock.touch()
+    old = time.time() - gamebanana.AUDIO_WAIT - 5
+    os.utime(lock, (old, old))
+    path = gamebanana.fetch_audio(tmp_path, url)
+    assert path is not None and path.is_file() and asked == [url] and not lock.exists()
+
+
+def test_the_audio_folder_keeps_its_size_the_oldest_heard_going_first(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    preview_server(monkeypatch)
+    monkeypatch.setattr(gamebanana, "AUDIO_CACHE_MAX", 25)  # each preview is 10 bytes: two fit
+    a = gamebanana.fetch_audio(tmp_path, sound("a"))
+    b = gamebanana.fetch_audio(tmp_path, sound("b"))
+    assert a and b
+    old = time.time() - 100
+    os.utime(a, (old, old)), os.utime(b, (old + 10, old + 10))
+    assert gamebanana.fetch_audio(tmp_path, sound("a")) == a  # heard again: now the newest
+    c = gamebanana.fetch_audio(tmp_path, sound("c"))
+    assert c and a.is_file() and c.is_file() and not b.exists()

@@ -14,8 +14,9 @@ Usage: gamebanana.py --cache DIR [--kind mod|sound|all] browse [--page N] [--sor
        gamebanana.py --cache DIR [--kind mod|sound] info MOD_ID
        gamebanana.py --cache DIR [--kind mod|sound] download MOD_ID FILE_ID DEST_DIR
        gamebanana.py --cache DIR images URL...      preview pictures into DIR/img (only images.gamebanana.com)
-       gamebanana.py --cache DIR audio URL          a sound's audio preview into DIR/audio (only
-                                                    files.gamebanana.com/preview/sounds/)
+       gamebanana.py --cache DIR audio URL...       sounds' audio previews into DIR/audio, in order (only
+                                                    files.gamebanana.com/preview/sounds/; the folder kept under 64 MB,
+                                                    the previews heard longest ago going first)
   --kind: GameBanana's section, mod (the default: its Mods) or sound (its Sounds); MOD_ID is that section's id.
          all (lists only): both as one pool, in the order asked and paged as one list (GameBanana's lists carry no
          download count: views stand in for it, and a search's relevance; each section keeps its own order).
@@ -72,6 +73,10 @@ MODEL = {"mod": "Mod", "sound": "Sound"}
 SECTION = {"mod": "mods", "sound": "sounds"}
 # A sound's preview: GameBanana takes only MP3 and Ogg Vorbis for it; the ones seen are 0.3-3 MB
 AUDIO_HOST, AUDIO_PATH, AUDIO_EXT, AUDIO_MAX = "files.gamebanana.com", "/preview/sounds/", (".mp3", ".ogg"), 8 << 20
+# The audio folder's size: GameBanana had 4 MKW sounds of 0.3-0.5 MB each on 07/12/2026, so this holds a hundred-odd
+# previews before the oldest heard goes. AUDIO_WAIT: how long one fetch waits for another of the same file (a download
+# times out at 30 s), and a lock file's age past which its process is taken as dead.
+AUDIO_CACHE_MAX, AUDIO_WAIT = 64 << 20, 35
 
 
 def _race_create_connection(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
@@ -404,31 +409,86 @@ def fetch_audio(cache: Path, url: str) -> Path | None:
     out = cache / "audio"
     out.mkdir(exist_ok=True)
     path = out / (hashlib.sha256(url.encode()).hexdigest()[:24] + os.path.splitext(urllib.parse.urlparse(url).path)[1].lower())
-    if not path.is_file():
-        throttle(cache)
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=30) as r:
-                if urllib.parse.urlparse(r.geturl()).hostname != AUDIO_HOST:
-                    return None
-                data = r.read(AUDIO_MAX + 1)
-            if len(data) > AUDIO_MAX:
-                return None
-            with tempfile.NamedTemporaryFile(dir=out, delete_on_close=False) as tmp:
-                tmp.close()
-                Path(tmp.name).write_bytes(data)
-                Path(tmp.name).replace(path)
-        except OSError:
+    if path.is_file():
+        os.utime(path)   # heard again: the last to go when the folder is pruned
+        return path
+    lock = path.with_name(path.name + ".lock")
+    if not take_lock(lock):
+        # the page's fetch ahead and a hovered card's own ask: one download, the other waits for its file
+        until = time.time() + AUDIO_WAIT
+        while lock.exists() and time.time() < until:
+            time.sleep(0.1)
+        if path.is_file():
+            return path
+        if not take_lock(lock):
             return None
+    try:
+        throttle(cache)
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            if urllib.parse.urlparse(r.geturl()).hostname != AUDIO_HOST:
+                return None
+            data = r.read(AUDIO_MAX + 1)
+        if len(data) > AUDIO_MAX:
+            return None
+        with tempfile.NamedTemporaryFile(dir=out, delete_on_close=False) as tmp:
+            tmp.close()
+            Path(tmp.name).write_bytes(data)
+            Path(tmp.name).replace(path)
+    except OSError:
+        return None
+    finally:
+        lock.unlink(missing_ok=True)
+    prune_audio(out, path)
     return path
 
 
-def audio(cache: Path, url: str) -> int:
-    if path := fetch_audio(cache, url):
-        say("audio", url, path)
-        return 0
-    say("error", "unsafe" if not audio_allowed(url) else "net", url)
-    return 1
+def take_lock(lock: Path) -> bool:
+    """lock made by this process; one left by a process that died (older than a download can take) is taken over."""
+    for _ in range(2):
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            return True
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime < AUDIO_WAIT:
+                    return False
+                lock.unlink(missing_ok=True)
+            except OSError:
+                return False
+        except OSError:
+            return False
+    return False
+
+
+def prune_audio(out: Path, keep: Path) -> None:
+    """The audio folder kept under AUDIO_CACHE_MAX: the previews heard longest ago go first, never `keep`."""
+    files = []
+    for p in out.iterdir():
+        if p.suffix in AUDIO_EXT:
+            try:
+                files.append((p.stat().st_mtime, p.stat().st_size, p))
+            except OSError:
+                pass
+    total = sum(size for _, size, _ in files)
+    for _, size, p in sorted(files):
+        if total <= AUDIO_CACHE_MAX:
+            break
+        if p != keep:
+            p.unlink(missing_ok=True)
+            total -= size
+
+
+def audio(cache: Path, urls: list[str]) -> int:
+    """Each url's preview into the cache: one asked by a hovered card, or a page's sounds fetched ahead (in order)."""
+    code = 0
+    for url in urls:
+        if path := fetch_audio(cache, url):
+            say("audio", url, path)
+        else:
+            say("error", "unsafe" if not audio_allowed(url) else "net", url)
+            code = 1
+    return code
 
 
 def main() -> int:
@@ -452,7 +512,7 @@ def main() -> int:
     im = sub.add_parser("images")
     im.add_argument("urls", nargs="+")
     au = sub.add_parser("audio")
-    au.add_argument("url")
+    au.add_argument("urls", nargs="+")
     args = ap.parse_args()
     if args.kind == "all" and args.cmd in ("info", "download"):
         ap.error("--kind all is for browse and search: a page or a download is a mod's or a sound's")
@@ -487,7 +547,7 @@ def main() -> int:
         if args.cmd == "images":
             return images(args.cache, args.urls)
         if args.cmd == "audio":
-            return audio(args.cache, args.url)
+            return audio(args.cache, args.urls)
         return download(args.cache, args.mod_id, args.file_id, args.dest, args.kind)
     except LookupError as e:
         say("error", "notfound", e)
