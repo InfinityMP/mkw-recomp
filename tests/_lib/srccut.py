@@ -31,8 +31,10 @@ def compiler() -> str:
     return cc
 
 
-_PROBE = "typedef float v4 __attribute__((ext_vector_type(4)));\n" \
-         "v4 f(v4 a) { return __builtin_elementwise_fma(__builtin_elementwise_sqrt(a), a, a); }\n"
+_PROBE = (
+    "typedef float v4 __attribute__((ext_vector_type(4)));\n"
+    "v4 f(v4 a) { return __builtin_elementwise_fma(__builtin_elementwise_sqrt(a), a, a); }\n"
+)
 
 
 def project_clang(tmp: Path) -> str:
@@ -86,15 +88,22 @@ def between(source: Path, begin: str, end: str) -> str:
     return text[start : text.index(end, start)]
 
 
-def build(tmp: Path, harness: str, cuts: dict[str, str], name: str = "t", flags: tuple[str, ...] = ("-std=gnu11",),
-          cc: str | None = None) -> Path:
+def build(
+    tmp: Path,
+    harness: str,
+    cuts: dict[str, str],
+    name: str = "t",
+    flags: tuple[str, ...] = ("-std=gnu11",),
+    cc: str | None = None,
+) -> Path:
     """Writes each cut under its file name and the harness as main.c in tmp, builds them, returns the program."""
     for file, text in cuts.items():
         (tmp / file).write_text(text, encoding="utf-8")
     (tmp / "main.c").write_text(harness, encoding="utf-8")
     exe = tmp / f"{name}.exe"
-    r = subprocess.run([cc or compiler(), *flags, str(tmp / "main.c"), "-I", str(tmp), "-o", str(exe)],
-                       capture_output=True, text=True, timeout=300)
+    # Windows CI: the UCRT deprecates getenv, fopen, sscanf..., an error under a test's -Werror
+    cmd = [cc or compiler(), *flags, "-D_CRT_SECURE_NO_WARNINGS", str(tmp / "main.c"), "-I", str(tmp), "-o", str(exe)]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, "build failed:\n" + r.stderr[-3000:]
     return exe
 
