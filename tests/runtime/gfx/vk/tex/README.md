@@ -7,6 +7,7 @@ Tests of [`runtime/gfx/vk/tex/`](../../../../../runtime/gfx/vk/tex/), mirrored f
 | File | What it checks |
 |---|---|
 | `test_vk_sparse_mib.py` | Check how MKW_SPARSE_MIB (sparse_mib) is parsed. |
+| `test_vk_tex_alias.py` | Aliases and GPU writes in runtime/gfx/vk/tex/vk_tex_alias.c, cut from the real source with the texture table, guest memory, its write watch and the replay's command buffer scripted (each copy, destruction and mark printed): |
 | `test_vk_tex_evict.py` | Released textures and eviction in runtime/gfx/vk/tex/vk_tex_evict.c, cut from the real source with the texture table, the device's memory and the deferred destruction scripted (each destruction and deferral printed): |
 | `test_vk_tex_gfx9_block_ca.py` | The GFX9 RADV guard on block-view COLOR_ATTACHMENT (runtime/gfx/vk/tex/vk_tex_gfx9.c), built alone with the C compiler at hand. |
 | `test_vk_tex_image.py` | The pieces of the texture image maker (runtime/gfx/vk/tex/vk_tex_image.c) that decide without a GPU, cut from the real source and built against a stand-in Vulkan (the names the cuts use, no headers, so the CI runs it too): |
