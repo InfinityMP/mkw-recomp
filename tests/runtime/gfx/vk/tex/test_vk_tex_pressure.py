@@ -1,14 +1,17 @@
-"""Default VRAM-pressure eviction policy in runtime/gfx/vk/tex/vk_tex_pressure.c, cut from the real source:
+"""Defaults of the VRAM pressure eviction and the purge out of races in runtime/gfx/vk/tex/vk_tex_pressure.c, cut from
+the real source with the GPU's heaps, the clock, the race scene and the purge's texture walk scripted:
 
-- enabled by default on discrete 6-8 GB GPUs (largest device-local heap in (4 GiB, 8 GiB]), where decoded ASTC and
-  mirrors push driver usage past the live budget while the working set still fits in VRAM;
-- off by default on integrated/UMA GPUs, <= 4 GB discrete cards, and >= 12 GB discrete cards.
+- tight_discrete, the default of both: a discrete GPU whose largest device-local heap is more than 4 and up to
+  8 GiB (#747, #481: 8 GB cards outgrow the live budget); off on integrated GPUs, 4 GB and 12 GB or more.
+- MKW_TEX_RACE_PURGE follows it: on such a GPU, with nothing set, every recreatable texture goes RP_FIRST_MS after a
+  race ends and the idle ones every RP_EVERY_MS after; MKW_TEX_RACE_PURGE=0 turns it off, =1 turns it on elsewhere.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_pressure.py
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -22,6 +25,7 @@ HARNESS = r"""
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 enum {
     VK_MAX_MEMORY_HEAPS = 16,
@@ -34,12 +38,38 @@ typedef struct { uint64_t size; uint32_t flags; } VkMemoryHeap;
 typedef struct { uint32_t deviceType; } VkPhysicalDeviceProperties;
 typedef struct { uint32_t memoryHeapCount; VkMemoryHeap memoryHeaps[VK_MAX_MEMORY_HEAPS]; } VkPhysicalDeviceMemoryProperties;
 typedef struct { VkPhysicalDeviceProperties props; VkPhysicalDeviceMemoryProperties mem_props; } VkCtx;
+typedef struct { uint64_t blocks, allocs, budget, usage; } Heaps;
+
+// the runtime's knob rule (runtime/core/diag/perf.c rt_knob), the environment standing in for mkw.ini
+static const char *cfg_get(const char *k) { return getenv(k); }
+static int rt_knob(const char *name, const char *def) {
+    char key[64];
+    snprintf(key, sizeof key, "MKW_%s", name);
+    const char *e = cfg_get(key);
+    if (!e || !*e) e = def;
+    return !strcmp(e, "ab") ? 2 : !strcmp(e, "ba") ? 3 : strcmp(e, "0") != 0;
+}
+#define RT_KNOB_ON(mode) ((mode) == 1)
+#define rt_log(...) (printf("log: "), printf(__VA_ARGS__), printf("\n"))
+
+static uint64_t now_ms;
+static int racing;
+static uint64_t plat_now_ms(void) { return now_ms; }
+static int race_scene_on(void) { return racing; }
+static Heaps device_local(VkCtx *c) { (void)c; Heaps h = {0}; return h; }
+static int drop_textures(VkCtx *c, uint32_t min_age, uint64_t *bytes) {
+    (void)c;
+    printf("drop at %llu ms: idle >= %u\n", (unsigned long long)now_ms, min_age);
+    *bytes += 1 << 20;
+    return 1;
+}
+static void vk_headroom_drop(void) { printf("headroom drop\n"); }
 
 #include "pressure.inc"
 
-int main(int argc, char **argv) {   // DISCRETE HEAP0_MIB [HEAP2_MIB] | null
-    if (argc == 2 && argv[1][0] == 'n') {
-        printf("%d\n", default_tex_pressure(NULL));
+int main(int argc, char **argv) {   // null | DISCRETE HEAP0_MIB [HEAP2_MIB] [race]
+    if (argv[1][0] == 'n') {
+        printf("%d\n", tight_discrete(NULL));
         return 0;
     }
     VkCtx c = {0};
@@ -48,41 +78,92 @@ int main(int argc, char **argv) {   // DISCRETE HEAP0_MIB [HEAP2_MIB] | null
     c.mem_props.memoryHeaps[0].size = strtoull(argv[2], NULL, 10) << 20;
     c.mem_props.memoryHeaps[0].flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
     c.mem_props.memoryHeaps[1].size = 16384ull << 20;
-    c.mem_props.memoryHeaps[1].flags = 0;
-    if (argc > 3) {
+    if (argc > 3 && strcmp(argv[3], "race")) {
         c.mem_props.memoryHeapCount = 3;
         c.mem_props.memoryHeaps[2].size = strtoull(argv[3], NULL, 10) << 20;
         c.mem_props.memoryHeaps[2].flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
     }
-    printf("%d\n", default_tex_pressure(&c));
+    if (strcmp(argv[argc - 1], "race")) {
+        printf("%d\n", tight_discrete(&c));
+        return 0;
+    }
+    // a race until 60 s, then the menus: a tick every 500 ms up to 90 s
+    for (now_ms = 0; now_ms <= 90000; now_ms += 500) {
+        racing = now_ms < 60000;
+        tex_race_purge(&c);
+    }
     return 0;
 }
 """
 
 
+def _cut() -> str:
+    text = SOURCE.read_text(encoding="utf-8")
+    defines = "".join(m.group(0) + "\n" for m in re.finditer(r"^#define (?:RP_|TIGHT_NOTE)[^\n]*", text, re.M))
+    return (
+        defines
+        + srccut.function(SOURCE, "static int tight_discrete(")
+        + srccut.function(SOURCE, "static void tex_race_purge(")
+    )
+
+
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cut = srccut.function(SOURCE, "static int default_tex_pressure(")
-    return srccut.build(tmp_path_factory.mktemp("pressure"), HARNESS, {"pressure.inc": cut})
+    return srccut.build(tmp_path_factory.mktemp("pressure"), HARNESS, {"pressure.inc": _cut()})
 
 
 @pytest.mark.parametrize(
     ("args", "expected"),
     [
         (["null"], "0"),
-        (["0", "7765"], "0"),        # Iris Xe / UMA 16 GB
-        (["1", "4035"], "0"),        # GTX 1050 Ti 4 GB
-        (["1", "4096"], "0"),        # 4 GiB boundary
-        (["1", "6144"], "1"),        # RTX 2060 6 GB
-        (["1", "7168"], "1"),        # RX 580 8 GB
-        (["1", "7910", "214"], "1"), # RTX 5050 8 GB + BAR heap
-        (["1", "7989", "256"], "1"), # RTX 2070 SUPER 8 GB + 256 MiB BAR heap
-        (["1", "8192"], "1"),        # 8 GiB boundary
-        (["1", "12011"], "0"),       # RTX 4070 SUPER 12 GB
-        (["1", "16304"], "0"),       # RX 9070 XT 16 GB
+        (["0", "7765"], "0"),  # Iris Xe / UMA 16 GB
+        (["1", "4035"], "0"),  # GTX 1050 Ti 4 GB
+        (["1", "4096"], "0"),  # 4 GiB boundary
+        (["1", "6144"], "1"),  # RTX 2060 6 GB
+        (["1", "7168"], "1"),  # RX 580 8 GB
+        (["1", "7910", "214"], "1"),  # RTX 5050 8 GB + BAR heap
+        (["1", "7989", "256"], "1"),  # RTX 2070 SUPER 8 GB + 256 MiB BAR heap
+        (["1", "8192"], "1"),  # 8 GiB boundary
+        (["1", "12011"], "0"),  # RTX 4070 SUPER 12 GB
+        (["1", "16304"], "0"),  # RX 9070 XT 16 GB
     ],
 )
-def test_default_tex_pressure_by_gpu(exe: Path, args: list[str], expected: str) -> None:
+def test_tight_discrete_by_gpu(exe: Path, args: list[str], expected: str) -> None:
     r = srccut.run(exe, *args)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == expected
+
+
+def _drops(out: str) -> list[str]:
+    return [line for line in out.splitlines() if line.startswith(("drop", "headroom"))]
+
+
+def test_race_purge_on_by_default_on_an_8_gb_card(exe: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MKW_TEX_RACE_PURGE", raising=False)
+    r = srccut.run(exe, "1", "7910", "214", "race")
+    assert r.returncode == 0, r.stderr
+    assert "(default: discrete GPU of 4-8 GiB)" in r.stdout
+    assert _drops(r.stdout) == [
+        "drop at 66000 ms: idle >= 1",  # RP_FIRST_MS after the race: every recreatable texture
+        "headroom drop",
+        "drop at 86000 ms: idle >= 64",  # then the idle ones every RP_EVERY_MS
+    ]
+
+
+@pytest.mark.parametrize("heap", ["4035", "12011"])
+def test_race_purge_off_by_default_elsewhere(exe: Path, monkeypatch: pytest.MonkeyPatch, heap: str) -> None:
+    monkeypatch.delenv("MKW_TEX_RACE_PURGE", raising=False)
+    r = srccut.run(exe, "1", heap, "race")
+    assert r.returncode == 0, r.stderr
+    assert _drops(r.stdout) == []
+
+
+@pytest.mark.parametrize(("value", "heap", "purges"), [("0", "7910", False), ("1", "12011", True)])
+def test_race_purge_set_by_the_player(
+    exe: Path, monkeypatch: pytest.MonkeyPatch, value: str, heap: str, purges: bool
+) -> None:
+    monkeypatch.setenv("MKW_TEX_RACE_PURGE", value)
+    r = srccut.run(exe, "1", heap, "race")
+    assert r.returncode == 0, r.stderr
+    assert bool(_drops(r.stdout)) == purges
+    assert "(default" not in r.stdout
