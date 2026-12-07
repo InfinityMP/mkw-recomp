@@ -7,6 +7,7 @@ Tests of [`runtime/gfx/vk/device/`](../../../../../runtime/gfx/vk/device/), mirr
 | File | What it checks |
 |---|---|
 | `test_vk_backend_flip_pace.py` | Check frame generation's requested-step placement on the display's vblank clock, and without it. |
+| `test_vk_caps.py` | The device decisions of runtime/gfx/vk/device/vk_caps.c vk_caps_init (subgroup pin, wide compute waves, the driver id and RADV on GFX9), cut from the source between the properties it reads and its log lines, and fed the properties of the GPUs that needed them: |
 | `test_vk_defaults.py` | The memory caps a player gets with nothing set (runtime/gfx/vk/device/vk_defaults.c), built alone with the C compiler at hand and checked on the GPUs players have reported. |
 | `test_vk_device_mem_limit_mib.py` | Check how MKW_GPU_MEM_LIMIT and MKW_VRAM_MARGIN are parsed. |
 | `test_vk_framegen.py` | Compile the production frame-generation rate selector with display/game stubs, without Vulkan or game files. |
