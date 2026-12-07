@@ -8,6 +8,7 @@ Tests of [`runtime/gfx/vk/exec/`](../../../../../runtime/gfx/vk/exec/), mirrored
 |---|---|
 | `test_vk_exec.py` | The game's queues taking turns inside one submission in runtime/gfx/vk/exec/vk_exec.c (OP_QUEUE), cut from the real source with a replay state of the fields it names: |
 | `test_vk_exec_bind.py` | The game's pushed constants in the replay's banks (runtime/gfx/vk/exec/vk_exec_bind.c c0_info and c24_info), cut from the source with replay scratch as a counted arena and vk_c0_fill filling the bank with a marker: |
+| `test_vk_exec_bl.py` | The global texture set of MKW_BINDLESS level 2 in runtime/gfx/vk/exec/vk_exec_bl.c (vk_bl_tex_entry, vk_bl_view_gone), cut from the real source with Vulkan's descriptor writes and the deferred call recorded: |
 | `test_vk_exec_cb.py` | The vertex buffer binding of runtime/gfx/vk/exec/vk_exec_cb.c (bind_vertex_buffers), cut from the real source over a scripted guest memory map and uniform snapshot: |
 | `test_vk_exec_draw.py` | Draw-side decisions of runtime/gfx/vk/exec/vk_exec_draw.c that need no GPU, cut from the real source: |
 | `test_vk_exec_ops.py` | Compute dispatch and push-constant pieces of runtime/gfx/vk/exec/vk_exec_ops.c, cut from the real source with the command buffer and the texture cache scripted (each command printed): |
