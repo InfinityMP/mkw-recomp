@@ -8,5 +8,6 @@ Tests of [`tools/i18n/`](../../../tools/i18n/), mirrored from the source tree ([
 |---|---|
 | `test_catalog_ui_text.py` | The text catalogs of the menu, the start screen, the setup page and the overlay (i18n/ui/mkw.pot and i18n/ui/<lang>.po, compiled by tools/i18n/catalog.py): the English template has exactly the ids of ui_text.h, every .po has the same entries as the template with the same English, and each translation has the same printf conversions in the same order. |
 | `test_fill_mod_strings.py` | tools/i18n/fill_mod_strings.py fills only empty entries, and a run that fills a Hindi text rebuilds the Devanagari syllable table and fonts (devanagari_font.py): the build and the setup stop on a syllable the table lacks, which failed #1115's gate once. |
+| `test_fill_recent_strings.py` | tools/i18n/fill_recent_strings.py's texts against the catalog (i18n/ui/mkw.pot and the <lang>.po files): |
 | `test_game_fonts.py` | tools/i18n/game_fonts.py: the bfotf wrapping of the game's fonts, which the setup undoes and redoes around the letters it composes (a wrong key or header gives the game a font it cannot read). |
 | `test_game_texts.py` | The game texts' check against the player's copy (tools/i18n/game_texts.py build, mismatched), with the copy's labels and the translation stood in and no archives to rewrite: |
