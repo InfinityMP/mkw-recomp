@@ -1,0 +1,106 @@
+"""The run defaults and checks of tools/runner/launch.py, without starting a game:
+
+- make_plan: race kinds and measuring runs (A/B, simulated GPU) at MKW_FPS=60 (a288b754: only A/B runs had it, and a
+  race under `auto` changed its interval 218 times a minute), frame generation off, WORLD_SECS past MKW_SEQ_EXIT;
+  a value the caller set is kept.
+- common_env: another binary (MKW_RUN_BIN) writes its own resolution overlay instead of build/'s (61301495).
+- ini_inherited: what a run takes from the mkw.ini beside its binary, the launcher's section and the keys the run sets
+  left out, so nothing is inherited unseen (e247246e: framegen = auto measured 108 ms frames).
+- race_env, default, cpu_ticks, and refusals for a script binary (the questions asked before any host check).
+
+Usage: uv run pytest tests/tools/runner/test_launch.py
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tools/runner"))
+import launch  # noqa: E402
+from paths import Run  # noqa: E402
+
+FAKE = str(ROOT / "tests/_lib/fake_mkw.py")
+
+
+@pytest.fixture(autouse=True)
+def run_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MKW_RUN_DIR", str(tmp_path / "run"))
+
+
+def test_default_like_the_shell() -> None:
+    env = {"A": "", "B": "x"}
+    launch.default(env, "A", "1")
+    launch.default(env, "B", "2")
+    launch.default(env, "C", "3")
+    assert env == {"A": "1", "B": "x", "C": "3"}
+    env = {"A": ""}
+    launch.default(env, "A", "1", if_empty=False)  # ${A-1}: set but empty stays
+    assert env == {"A": ""}
+
+
+@pytest.mark.parametrize("kind", ["race", "tt", "gp"])
+def test_race_runs_at_60_fps(kind: str) -> None:
+    plan = launch.make_plan(f"t-{kind}", kind, None, {"MKW_RUN_BIN": FAKE})
+    assert plan.env["MKW_FPS"] == "60" and plan.env["MKW_FRAMEGEN"] == "off"
+    assert int(plan.env["WORLD_SECS"]) == int(plan.env["MKW_SEQ_EXIT"]) + 30
+    assert plan.seconds >= 240
+
+
+def test_measuring_runs_at_60_and_live_free() -> None:
+    assert launch.make_plan("t-ab", "live", None, {"MKW_RUN_BIN": FAKE, "MKW_AB": "30"}).env["MKW_FPS"] == "60"
+    assert launch.make_plan("t-sim", "live", None, {"MKW_RUN_BIN": FAKE, "MKW_GPU_SIM": "1"}).env["MKW_FPS"] == "60"
+    live = launch.make_plan("t-live", "live", None, {"MKW_RUN_BIN": FAKE})
+    assert "MKW_FPS" not in live.env and live.seconds == 900 and not live.perf
+    kept = launch.make_plan("t-kept", "race", None, {"MKW_RUN_BIN": FAKE, "MKW_FPS": "30", "MKW_FRAMEGEN": "2x"})
+    assert kept.env["MKW_FPS"] == "30" and kept.env["MKW_FRAMEGEN"] == "2x"
+
+
+def test_race_env_kinds() -> None:
+    tt: dict[str, str] = {}
+    launch.race_env(tt, "tt")
+    assert tt["MKW_QUICK_RACE"] == "tt" and tt["MKW_SEQ_UNTIL"] == "ReadyRace" and tt["MKW_SEED"] == "1"
+    gp: dict[str, str] = {}
+    launch.race_env(gp, "gp")
+    assert gp["MKW_SEQ_UNTIL"] == "-WaitIntroMovie,IsSequenceFlag" and "MKW_INPUT_SCRIPT" not in gp
+    race: dict[str, str] = {"RACE_SECS": "45"}
+    launch.race_env(race, "race")
+    assert race["MKW_INPUT_SCRIPT"] == "tools/run/press-race.txt" and race["MKW_SEQ_EXIT"] == "45"
+
+
+def test_another_binary_writes_its_own_overlay() -> None:
+    own: dict[str, str] = {}
+    launch.common_env(own, Run("t-own"))
+    assert own["MKW_ROMFS_PATCHES"] == "build/romfs-res" and own["MKW_RESOLUTION"] == "720"
+    other = {"MKW_RUN_BIN": "/opt/setup-1.9.0/mkw"}
+    launch.common_env(other, Run("t-other"))
+    assert other["MKW_ROMFS_PATCHES"] == "0"  # romfs_res.c writes it from MKW_RESOLUTION (g190b)
+    same = {"MKW_RUN_BIN": str(ROOT / "build/mkw")}
+    launch.common_env(same, Run("t-same"))
+    assert same["MKW_ROMFS_PATCHES"] == "build/romfs-res"
+
+
+def test_ini_inherited(tmp_path: Path) -> None:
+    (tmp_path / "mkw.ini").write_text(
+        "# comment\nframegen = auto\nfps=30\n; also\n[launcher]\nwindow = big\n[game]\nresolution = 1080\n"
+    )
+    got = launch.ini_inherited(tmp_path / "mkw", {"MKW_FPS": "60"})
+    assert got == {"framegen": "auto", "resolution": "1080"}  # fps set by the run, the launcher's own left out
+    assert launch.ini_inherited(tmp_path / "none" / "mkw", {}) == {}
+
+
+def test_cpu_ticks() -> None:
+    assert launch.cpu_ticks("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4\n") == (150, 1000)
+
+
+def test_refusals_for_a_script_binary(tmp_path: Path) -> None:
+    run = Run("t-ref")
+    base = {"MKW_RUN_NEED": "race: a test of the refusals"}
+    out = launch.refusals(run, Path(FAKE), {**base, "CLAUDECODE": "1"})
+    assert any("MKW_RUN_WHY" in x for x in out)
+    out = launch.refusals(run, Path(FAKE), {**base, "CLAUDECODE": "1", "MKW_RUN_WHY": "w", "MKW_AB": "30"})
+    assert any("expect=LO..HI" in x for x in out)
+    assert not launch.is_runtime(Path(FAKE)) and not launch.is_runtime(tmp_path / "missing")
