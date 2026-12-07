@@ -63,7 +63,8 @@ int main(int argc, char **argv) {
             run(1, 36);
             changes += a.iv != last, last = a.iv;
         }
-        printf("%d %d %d\n", a.iv, changes, run(600, 12));
+        int settled = a.iv, fast = run(600, 12);   // each run in its own statement: argument order is unspecified
+        printf("%d %d %d\n", settled, changes, fast);
     }
     if (!strcmp(s, "stall")) {    // 20 fps for 10 s, 2 s of 300 ms frames, then 20 fps again
         int before = run(200, 40);
@@ -87,7 +88,8 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(s, "hz120")) {    // 120 Hz ticks: 36 ms frames are 5 ticks (24 fps), 15 fps at most is 8
         a.hz = 120;
-        printf("%d %d\n", run(300, 36), run(300, 100));
+        int at36 = run(300, 36), at100 = run(300, 100);   // gcc evaluates printf's arguments right to left
+        printf("%d %d\n", at36, at100);
     }
     return 0;
 }
