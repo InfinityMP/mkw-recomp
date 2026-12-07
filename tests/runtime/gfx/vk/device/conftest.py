@@ -96,4 +96,8 @@ def after(header: Path, line: str) -> str:
 @pytest.fixture(scope="session")
 def rec_types() -> str:
     """The stand-in Vulkan types, then vk_rec_int.h and vk_rec_reuse.h without their includes."""
-    return VK_TYPES + after(DEVICE / "vk_rec_int.h", '#include "vk.h"') + after(DEVICE / "vk_rec_reuse.h", '#include "vk.h"')
+    return (
+        VK_TYPES
+        + after(DEVICE / "vk_rec_int.h", '#include "vk.h"')
+        + after(DEVICE / "vk_rec_reuse.h", '#include "vk.h"')
+    )

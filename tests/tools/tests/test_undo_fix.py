@@ -42,4 +42,4 @@ def test_the_conftest_beside_the_test_goes_with_root_at_the_repo(uf: ModuleType,
     test = tmp_path / "test_x.py"
     assert uf.conftest(test) is None
     (tmp_path / "conftest.py").write_text("ROOT = Path(__file__).resolve().parents[5]\nX = ROOT / 'a'\n")
-    assert uf.conftest(test) == f'ROOT = Path(r"{uf.ROOT}")\nX = ROOT / \'a\'\n'
+    assert uf.conftest(test) == f"ROOT = Path(r\"{uf.ROOT}\")\nX = ROOT / 'a'\n"

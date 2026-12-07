@@ -290,7 +290,6 @@ def run(exe: Path, what: str) -> list[str]:
     return r.stdout.splitlines()
 
 
-
 WINDOW = "end 1 why none packets 3 relocs 1 pairs 2: pipeline viewport draw"
 
 
