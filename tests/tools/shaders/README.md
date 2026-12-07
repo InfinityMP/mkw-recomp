@@ -6,5 +6,6 @@ Tests of [`tools/shaders/`](../../../tools/shaders/), mirrored from the source t
 
 | File | What it checks |
 |---|---|
+| `test_extract.py` | The pieces of tools/shaders/extract.py that carry a program's data beyond its code, over model control sections and code blobs, and the SARC reader the resolution overlay shares: |
 | `test_pack.py` | tools/shaders/pack.py: spirv/shaders.pack, the one file the boot prewarm reads every program from. |
 | `test_translate_base.py` | translate.py --base: an update's pass beside the played version's spirv/ (tools/prepare/shaderstep.py, --next). |
