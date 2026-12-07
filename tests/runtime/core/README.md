@@ -8,4 +8,5 @@ Tests of [`runtime/core/`](../../../runtime/core/), mirrored from the source tre
 |---|---|
 | [base/](base/) | Tests of `runtime/core/base/` |
 | [boot/](boot/) | Tests of `runtime/core/boot/` |
+| [kernel/](kernel/) | Tests of `runtime/core/kernel/` |
 | [memory/](memory/) | Tests of `runtime/core/memory/` |
