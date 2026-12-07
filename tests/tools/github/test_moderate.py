@@ -115,3 +115,55 @@ def test_an_edit_to_another_release_swaps_the_release_label() -> None:
     out = run(issue("Crash at start", BUG, labels=("v0.1.7",)))
     assert "--add-label=v0.1.13" in out
     assert "--remove-label=v0.1.7" in out
+
+
+class SweepGitHub(FakeGitHub):
+    """FakeGitHub whose issue got `label` from the bot ten days ago."""
+
+    def __init__(self, label: str) -> None:
+        super().__init__()
+        self.label_name = label
+
+    def get(self, path: str) -> object:
+        if "/events" in path:
+            return [{"event": "labeled", "created_at": "2026-01-01T00:00:00+00:00", "label": {"name": self.label_name}}]
+        return super().get(path)
+
+
+def sweep(label: str, comments: list[dict]) -> str:
+    gh = SweepGitHub(label)
+    iss = issue("Low fps", BUG, labels=(label, "v0.1.2"))  # behind the newest four releases, as needs-retry asks
+    moderate.Moderator(gh).sweep(iss, comments)
+    return " | ".join(" ".join(c) for c in gh.calls)
+
+
+def comment(login: str, body: str) -> dict:
+    return {
+        "body": body,
+        "user": {"login": login},
+        "author_association": "NONE",
+        "created_at": "2026-01-05T00:00:00+00:00",
+    }
+
+
+LOG = "Still happens on v0.1.23.\n[mkw.log](https://github.com/user-attachments/files/1/mkw.log)"
+
+
+def test_another_players_try_on_the_latest_release_keeps_the_issue_open() -> None:
+    """#481 #695 (05/12/2026): closed for "no reply in 7 days" with other players saying it still happens on newer
+    releases below the bot's question. Anyone's reply answers "try the latest"."""
+    out = sweep("needs-retry", [comment("other", "Still an issue on 0.1.21")])
+    assert "issue close" not in out
+    assert "--remove-label=needs-retry" in out
+
+
+def test_another_players_log_keeps_a_needs_logs_issue_open() -> None:
+    assert "issue close" not in sweep("needs-logs", [comment("other", LOG)])
+
+
+def test_another_players_chat_without_a_log_does_not_stop_the_log_close() -> None:
+    assert "issue close" in sweep("needs-logs", [comment("other", "same here")])
+
+
+def test_the_bots_own_comment_is_not_an_answer() -> None:
+    assert "issue close" in sweep("needs-retry", [comment("github-actions[bot]", "<!-- mkw-bot:retry --> try it")])

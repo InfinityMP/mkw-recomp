@@ -11,11 +11,13 @@ crashes came in several issues, and RecompLauncher's reports (no form) got no la
 Rules (the bot never comments where a maintainer already did):
 - empty (under 30 characters, no attachment) or asking for the game: closed as not planned
 - a bug report without a log and no replies yet: `needs-logs`, closed as not planned after 7 days without a reply from its author
+  or a log from anyone
 - a known error: `duplicate` and "looks like #N", closed as its duplicate at once; its author's reply reopens it
   (14/11/2026: the 3 days, swept once a day and late, left 13 labelled duplicates open for up to 5 days)
 - a report on a release older than the newest four (KEEP_RELEASES), quiet for 3 days: `needs-retry`, asked to try the
-  latest; closed as not planned after 7 days without a reply from its author (14/11/2026: 43 of 130 open issues were on
-  0.1.8 or older; 20/11/2026: two -> four, a release a day made 63 reports "old" at two days)
+  latest; closed as not planned after 7 days without a reply from anyone (14/11/2026: 43 of 130 open issues were on
+  0.1.8 or older; 20/11/2026: two -> four, a release a day made 63 reports "old" at two days; 05/12/2026: #481 and
+  #695 closed with other players' reports on newer releases below the question)
 - a performance form without its log: `needs-logs` (its row comes from the log); one that only measures (typical
   frame time up to 20 ms, no complaint in its notes) with a log: `perf-data`, thanked and closed as completed
 - an issue whose last word is a maintainer's answer 14 days old: `no-reply`, closed as not planned; its author's reply
@@ -310,13 +312,31 @@ class Moderator:
             if "fixed-next-release" not in have:
                 self.gh.label(n, "fixed-next-release")
             return False
-        if c["user"]["login"] == issue["user"]["login"]:
-            drop = {"duplicate", "needs-retry", "no-reply"} & have
-            if "needs-logs" in have and classify.has_log(c["body"]):
-                drop.add("needs-logs")
-            if drop:
-                print(f"#{n}: its author replied")
-                self.gh.unlabel(n, *sorted(drop))
+        mine = c["user"]["login"] == issue["user"]["login"]
+        drop = {
+            lb
+            for lb in ("duplicate", "needs-retry", "needs-logs", "no-reply")
+            if lb in have and self.answered(issue, lb, [c])
+        }
+        if mine and "needs-logs" in drop and not classify.has_log(c["body"]):
+            drop.discard("needs-logs")  # its author talking keeps the sweep away; only a log takes the label off
+        if drop:
+            print(f"#{n}: {'its author' if mine else c['user']['login']} replied")
+            self.gh.unlabel(n, *sorted(drop))
+        return False
+
+    @staticmethod
+    def answered(issue: dict, label: str, comments: list[dict]) -> bool:
+        """Whether these comments answer what the label waits for. "Looks like #N" and our "no word back" wait for its
+        author; a try on the latest release or a log can come from anyone with the same problem (#481 #695)."""
+        author = issue["user"]["login"]
+        for c in comments:
+            if c["user"]["login"].endswith("[bot]") or any(MARK.format(k) in c["body"] for k in BOT_KINDS):
+                continue
+            if c["user"]["login"] == author:
+                return True
+            if label == "needs-retry" or (label == "needs-logs" and classify.has_log(c["body"])):
+                return True
         return False
 
     def labeled_at(self, n: int, label: str) -> datetime | None:
@@ -357,8 +377,11 @@ class Moderator:
         for label, days in (("duplicate", DUP_DAYS), ("needs-logs", LOG_DAYS), ("needs-retry", RETRY_DAYS)):
             if label not in have or not (since := self.labeled_at(n, label)) or now - since < timedelta(days=days):
                 continue
-            author = issue["user"]["login"]
-            if any(c["user"]["login"] == author and datetime.fromisoformat(c["created_at"]) > since for c in comments):
+            if self.answered(issue, label, [c for c in comments if datetime.fromisoformat(c["created_at"]) > since]):
+                # #481 #695 (05/12/2026): closed for "no reply" with other players' logs on newer releases below it
+                if label == "needs-retry":  # any reply is that try; a talk without a log still waits for one
+                    print(f"#{n} {issue['title'][:70]}: {label} answered, dropped")
+                    self.gh.unlabel(n, label)
                 continue
             print(f"#{n} {issue['title'][:70]}: {label} since {since:%d/%m %H:%M}")
             if label == "duplicate":
