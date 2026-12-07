@@ -9,6 +9,7 @@ Tests of [`runtime/gfx/vk/mem/`](../../../../../runtime/gfx/vk/mem/), mirrored f
 | `test_vk_headroom.py` | The VRAM headroom's sizing and top-up of runtime/gfx/vk/mem/vk_headroom.c (block_size, vram_tight, anchor_size, room, top_up), cut from the real source over a scripted device (heaps, types, budgets) and VMA: |
 | `test_vk_mem_back_lazy_pool.py` | Run lazy Vulkan pool backing with synthetic allocation results. |
 | `test_vk_mem_log.py` | The memory layer's device class, mode and census in runtime/gfx/vk/mem/vk_mem_log.c, cut from the real source with the device's heaps, the pools and the logs scripted: |
+| `test_vk_mem_merge.py` | The shadow merge by bytes of runtime/gfx/vk/mem/vk_mem_merge.c (merge_in, merge_back and its two write-backs), cut from the real source and checked against a byte-by-byte reference over random ranges of host memory: |
 | `test_vk_mem_mirror.py` | The VRAM mirror's copy lists in runtime/gfx/vk/mem/vk_mem_mirror.c, cut from the real source with the command buffer scripted (each vkCmdCopyBuffer printed): |
 | `test_vk_mem_mmerge.py` | The ranges a submission's GPU work writes into a pool's mirror (runtime/gfx/vk/mem/vk_mem_mmerge.c mmerge_note), cut from the source with the base chunks stood in, both with the sorted jobs (MKW_MMERGE_SORTED, default) and the chain: |
 | `test_vk_mem_prio.py` | Pieces of runtime/gfx/vk/mem/vk_mem_prio.c, cut from the source: |
