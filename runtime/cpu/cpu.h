@@ -104,7 +104,11 @@ void fnprof_hit(uint64_t addr, uint64_t lr, uint64_t x0);
 // reader that clears a mark and then copies the page never misses it: a store the copy missed marks the page again.
 // The idea is Longshot's (builder/rt/a64.h A64_MARK; GPL-3.0, the idea only: docs/project/research.md).
 #define RT_MARKS_BASE 0x500000000000ull
+// A harness that runs lifted code without the table (tools/cpu/lift_diff.py, lift_game_diff.py) defines RT_MARK before
+// this header: the helpers below (stx, stl, the atomics) expand it here, so an #undef after the #include is too late.
+#ifndef RT_MARK
 #define RT_MARK(a) (((uint8_t *)(uintptr_t)RT_MARKS_BASE)[(uint64_t)(a) >> 12] = 1)
+#endif
 // The pages of the first and the last byte of an n-byte store at a
 #define RT_MARK_N(a, n) (RT_MARK(a), RT_MARK((a) + (n) - 1))
 // Expressions (statement expressions), as the plain stores were: host code uses them inside comma expressions.

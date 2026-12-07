@@ -66,12 +66,11 @@ SYSTEM = re.compile(r"^(mrs|msr|sys|sysl|dc|ic|tlbi|at|hint|nop|yield|wfe|wfi|se
 HARNESS = """
 #include <setjmp.h>
 #include <signal.h>
+/* The page marks table (RT_MARKS_BASE) is not mapped here: without this every store faulted (page marks, f435b690);
+   before cpu.h, whose helpers expand it. tests/runtime/core/memory/test_memory_marks.py checks the marks. */
+#define RT_MARK(a) ((void)(a))
 #include "cpu.h"
 #include "simd.h"
-/* The page marks table (RT_MARKS_BASE) is not mapped here: without this every store faulted (page marks, f435b690);
-   tests/runtime/core/memory/test_memory_marks.py checks the marks. */
-#undef RT_MARK
-#define RT_MARK(a) ((void)(a))
 _Alignas(4096) uint8_t lift_mem[%d];
 size_t cpu_size(void) { return sizeof(Cpu); }
 %s
