@@ -14,6 +14,7 @@ Tests of [`tools/`](../../tools/), mirrored from the source tree ([tests/README.
 | [i18n/](i18n/) | Tests of `tools/i18n/` |
 | [mod/](mod/) | Tests of `tools/mod/` |
 | [prepare/](prepare/) | Tests of `tools/prepare/` |
+| [romfs/](romfs/) | Tests of `tools/romfs/` |
 | [run/](run/) | Tests of `tools/run/` |
 | [runner/](runner/) | Tests of `tools/runner/` |
 | [shaders/](shaders/) | Tests of `tools/shaders/` |
