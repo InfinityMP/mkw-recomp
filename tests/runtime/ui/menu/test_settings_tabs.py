@@ -23,10 +23,11 @@ SOURCE = ROOT / "runtime/ui/menu/settings_tabs.cpp"
 UI_TEXT = ROOT / "runtime/gfx/nvn/host/ui_text.c"
 
 HARNESS = r"""
-#include <cassert>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+// C headers: the Windows CI's clang is older than the MSVC STL's <cstdio> accepts (STL1000)
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #define IDS(X) X(UI_MENU_LANGNAME_EN) X(UI_MENU_LANGNAME_JA) X(UI_MENU_LANGNAME_FR) X(UI_MENU_LANGNAME_DE) \
     X(UI_MENU_LANGNAME_IT) X(UI_MENU_LANGNAME_ES) X(UI_MENU_LANGNAME_NL) X(UI_MENU_LANGNAME_PT) \
