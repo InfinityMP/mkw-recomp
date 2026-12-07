@@ -6,5 +6,6 @@ Tests of [`sm86/`](../../sm86/), mirrored from the source tree ([tests/README.md
 
 | File | What it checks |
 |---|---|
+| [decode/](decode/) | Tests of `sm86/decode/` |
 | [spec/](spec/) | Tests of `sm86/spec/` |
 | [translate/](translate/) | Tests of `sm86/translate/` |
