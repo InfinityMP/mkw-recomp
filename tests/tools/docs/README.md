@@ -7,3 +7,4 @@ Tests of [`tools/docs/`](../../../tools/docs/), mirrored from the source tree ([
 | File | What it checks |
 |---|---|
 | `test_check_encoding.py` | The pre-commit hook's checks read the repository's UTF-8 files whatever the machine's code page. |
+| `test_i18n_readme.py` | tools/docs/i18n_readme.py over a model docs/i18n folder: the translated READMEs' shared parts and their stamps. |
